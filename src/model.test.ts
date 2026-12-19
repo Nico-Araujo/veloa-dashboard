@@ -5,6 +5,7 @@ import { cardChange, comparisonDate, filterRows, joinData, measure, overdueBalan
 import report from './report.json'
 import cards from './cards.json'
 import { detailCsv } from './csv'
+import { comparisonRows } from './comparison'
 import { readShare, shareHash } from './share'
 
 const data: Dataset = JSON.parse(readFileSync(new URL('../public/data/frota.json', import.meta.url), 'utf8'))
@@ -96,4 +97,18 @@ test('CSV preserva cabeçalhos, valores, acentos e campos especiais', () => {
     [['São Paulo; Centro', 12.5, '2026-11-14', 'Oficina "A"\nB'], ['=2+2', -3, null, null]]
   )
   assert.equal(csv, '\uFEFF"Bairro";"Valor";"Data";"Nota"\r\n"São Paulo; Centro";12,5;"2026-11-14";"Oficina ""A""\nB"\r\n"\'=2+2";-3;;\r\n')
+})
+
+test('a comparação troca só a dimensão comparada e mantém os demais filtros', () => {
+  const rules = [
+    { field: 'Ano da agenda', values: ['2025'] },
+    { field: 'Mês da agenda', values: ['out/25'] },
+    { field: 'Município', values: ['Osasco'] }
+  ]
+  const november = comparisonRows(orders, rules, 'period', 'nov/26')
+  assert.equal(november.length, 104)
+  assert.equal(measure('Pontualidade', november), 71 / 82)
+  const otherCity = comparisonRows(orders, [...rules, { field: 'Bairro de operação', values: ['Vila Yara'] }], 'city', 'São Paulo')
+  assert.ok(otherCity.length > 0)
+  assert.ok(otherCity.every(row => row['Município'] === 'São Paulo' && row['Mês da agenda'] === 'out/25'))
 })

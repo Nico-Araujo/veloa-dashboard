@@ -4,6 +4,7 @@ import cards from './cards.json'
 import report from './report.json'
 import { asset, DataPlot } from './charts'
 import { NetworkMap } from './map'
+import { Comparison } from './comparison'
 import { readShare, shareHash, type Selection } from './share'
 import { OrdersTable, Scorecard, SiteTable } from './tables'
 import { calendarFields, cardChange, compareCells, divide, filterRows, formatCell, joinData, measure, monthField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
@@ -192,6 +193,8 @@ function Dashboard({ data }: { data: Dataset }) {
         {home && <CopyRecorte key={sharedUrl.href} url={sharedUrl.href} />}
         {selection && <button className="selection" type="button" onClick={() => setCross(null)}>Limpar seleção · {selection.rules.map(rule => rule.values.join(', ') || '(Em branco)').join(' / ')} <span aria-hidden="true">×</span></button>}
       </div>}
+
+      {page.slug === 'visao-geral' && <Comparison data={data} rows={allRows} rules={rules} />}
 
       {isDetail ? <>
         <div className="detail-actions">
