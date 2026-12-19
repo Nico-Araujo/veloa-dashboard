@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { cardChange, comparisonDate, filterRows, joinData, measure, overdueBalance, type Dataset } from './model'
 import report from './report.json'
 import cards from './cards.json'
+import { detailCsv } from './csv'
 import { readShare, shareHash } from './share'
 
 const data: Dataset = JSON.parse(readFileSync(new URL('../public/data/frota.json', import.meta.url), 'utf8'))
@@ -87,4 +88,12 @@ test('links compartilham filtros múltiplos com acentos e a seleção da matriz'
   assert.deepEqual(restored?.filters, { 'Município': ['Osasco', 'São Paulo'], 'Mês da agenda': ['nov/26'] })
   assert.deepEqual(restored?.selection, selection)
   assert.equal(readShare('', ['Município'], page), null)
+})
+
+test('CSV preserva cabeçalhos, valores, acentos e campos especiais', () => {
+  const csv = detailCsv(
+    ['Bairro', 'Valor', 'Data', 'Nota'],
+    [['São Paulo; Centro', 12.5, '2026-11-14', 'Oficina "A"\nB'], ['=2+2', -3, null, null]]
+  )
+  assert.equal(csv, '\uFEFF"Bairro";"Valor";"Data";"Nota"\r\n"São Paulo; Centro";12,5;"2026-11-14";"Oficina ""A""\nB"\r\n"\'=2+2";-3;;\r\n')
 })

@@ -1,3 +1,4 @@
+import { downloadDetailCsv } from './csv'
 import { Fragment, useMemo, useState } from 'react'
 import { compareCells, filterRows, formatCell, groupRows, measure, projectionValue, type Projection, type Row, type Rule, type Sort, type Visual } from './model'
 
@@ -90,7 +91,13 @@ export function OrdersTable({ visual, rows }: Omit<TableProps, 'onSelect'>) {
   return <section className="panel detail-panel">
     <div className="detail-toolbar">
       <h2>{visual.title}</h2>
-      <input type="search" aria-label="Buscar no detalhe" placeholder="Buscar na tabela" value={query} onChange={event => { setQuery(event.target.value); setPage(0) }} />
+      <div className="detail-tools">
+        <input type="search" aria-label="Buscar no detalhe" placeholder="Buscar na tabela" value={query} onChange={event => { setQuery(event.target.value); setPage(0) }} />
+        <button className="secondary" type="button" disabled={!records.length}
+          onClick={() => downloadDetailCsv(visual.title, columns.map(column => column.label), records.map(record => record.cells))}>
+          Baixar CSV
+        </button>
+      </div>
     </div>
     <div className="table-scroll">
       <table aria-label={visual.title}>

@@ -152,6 +152,7 @@ tfoot { background: #e9f2fe; font-weight: 750; }
 .detail-panel { padding: 12px; }
 .detail-toolbar { justify-content: space-between; margin-bottom: 9px; }
 .detail-toolbar input { width: 225px; font-size: .88rem; }
+.detail-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .detail-panel .table-scroll { max-height: 530px; }
 .detail-panel th, .detail-panel td { white-space: nowrap; }
 .pagination { justify-content: end; padding-top: 10px; font-size: .8rem; }
