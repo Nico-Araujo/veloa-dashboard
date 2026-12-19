@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import cards from './cards.json'
 import report from './report.json'
-import { asset, DataPlot, loadMap, NetworkMap } from './charts'
+import { asset, DataPlot } from './charts'
+import { NetworkMap } from './map'
 import { OrdersTable, Scorecard, SiteTable } from './tables'
 import { calendarFields, cardChange, compareCells, divide, filterRows, formatCell, joinData, measure, monthField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
 import './style.css'
@@ -68,8 +69,6 @@ function Dashboard({ data }: { data: Dataset }) {
   const [filters, setFilters] = useState<Record<string, string[]>>({})
   const [panel, setPanel] = useState<'pages' | 'filters'>('pages')
   const [cross, setCross] = useState<{ slug: string; selection: Selection } | null>(null)
-  const [map, setMap] = useState<'idle' | 'ready' | 'error'>('idle')
-  const [mapAttempt, setMapAttempt] = useState(0)
   const home = page.slug === 'inicio'
   const isMap = page.slug === 'mapa'
   const isDetail = page.slug === 'detalhes'
@@ -83,13 +82,6 @@ function Dashboard({ data }: { data: Dataset }) {
     document.title = page.slug === 'inicio' ? 'Veloa | Análise de manutenção de frota' : `${page.title} | Veloa`
     window.scrollTo(0, 0)
   }, [page])
-  const mapReady = map === 'ready'
-  useEffect(() => {
-    if (!isMap || mapReady) return
-    let active = true
-    loadMap().then(() => { if (active) setMap('ready') }).catch(() => { if (active) setMap('error') })
-    return () => { active = false }
-  }, [isMap, mapAttempt, mapReady])
 
   function select(source: string, rules: Rule[]) {
     if (selection?.source === source && JSON.stringify(selection.rules) === JSON.stringify(rules)) setCross(null)
@@ -154,12 +146,9 @@ function Dashboard({ data }: { data: Dataset }) {
     </aside>
 
     <main id="main-content" tabIndex={-1} className={home ? 'main landing' : 'main'}>
-      <header className="page-header">
-        {!home && <div><h1>{page.title}</h1>{subtitle && <p>{subtitle}</p>}</div>}
-        <button className="filters-toggle" type="button" aria-expanded={panel === 'filters'} onClick={() => setPanel(panel === 'filters' ? 'pages' : 'filters')}>
-          <span aria-hidden="true">{panel === 'filters' ? '−' : '+'}</span> {panel === 'filters' ? 'Ocultar filtros' : 'Expandir filtros'}
-        </button>
-      </header>
+      {!home && <header className="page-header">
+        <div><h1>{page.title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+      </header>}
 
       {home && <section className="hero">
         <div className="hero-copy">
@@ -195,10 +184,8 @@ function Dashboard({ data }: { data: Dataset }) {
         <OrdersTable key={metric} visual={details[metric]} rows={scoped} />
       </> : isMap && mapVisual && mapTable && mapChart ? <div className="map-layout">
         <div className="map-main">
-          {visualPanel(mapVisual, map === 'ready'
-            ? <NetworkMap locations={data.locations} rows={scopedFor(mapVisual)} selected={mapPin} onSelect={rules => select(mapVisual.id, rules)} />
-            : <div className="empty">{map === 'error' ? <><p>Não foi possível carregar o mapa.</p><button type="button" onClick={() => { setMap('idle'); setMapAttempt(value => value + 1) }}>Tentar novamente</button></> : 'Carregando mapa…'}</div>)}
-          <p className="map-caption">O tamanho do marcador acompanha o volume de ordens. Locais simulados e coordenadas aproximadas. Malha municipal do <a href="https://servicodados.ibge.gov.br/api/docs/malhas?versao=3">IBGE</a>.</p>
+          {visualPanel(mapVisual, <NetworkMap locations={data.locations} rows={scopedFor(mapVisual)} selected={mapPin} onSelect={rules => select(mapVisual.id, rules)} />)}
+          <p className="map-caption">O tamanho do marcador acompanha o volume de ordens. Locais simulados e coordenadas aproximadas.</p>
         </div>
         <div className="map-side">
           {visualPanel(mapTable, <SiteTable visual={mapTable} rows={scopedFor(mapTable)} onSelect={rules => select(mapVisual.id, rules)} />)}

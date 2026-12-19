@@ -2,7 +2,7 @@
 
 Dashboard de uma rede fictícia de bicicletas elétricas, reconstruído para a web a partir do relatório Veloa v5. A base de demonstração tem 9.638 ordens, 12 pontos simulados, 8 modalidades e 789 dias de calendário. O recorte da agenda usa **Limite de oficina**. A data de corte do cenário é **30 de novembro de 2026**, conforme o modelo de origem.
 
-O painel tem sete páginas no menu e uma página de detalhes acessível pelos cartões. Os filtros aceitam múltipla seleção e acompanham a navegação. Em **Visão geral**, a matriz permite abrir os bairros de cada município. Em **Mapa da rede**, a seleção de um ponto filtra a tabela e o gráfico lateral. Os detalhes têm busca, ordenação, paginação e um total calculado para todo o recorte.
+O painel tem sete páginas no menu e uma página de detalhes acessível pelos cartões. A aba **Filtros**, ao lado de **Páginas**, aceita múltipla seleção e acompanha a navegação. Em **Visão geral**, a matriz permite abrir os bairros de cada município. Em **Mapa da rede**, a seleção de um ponto filtra a tabela e o gráfico lateral. Os detalhes têm busca, ordenação, paginação e um total calculado para todo o recorte.
 
 ## Executar no Linux
 
@@ -32,8 +32,8 @@ O resultado do build fica em `dist/`. A aplicação carrega os dados por HTTP, i
 | Modelo | `src/model.ts` relaciona os CSVs normalizados de ordens, locais, modalidades e calendário. Os cálculos são funções TypeScript baseadas no **TMDL**, com tratamento explícito de brancos e divisões por zero. |
 | Indicadores | Os 25 cálculos numéricos, a data de comparação e o saldo histórico são implementados em TypeScript. As 18 medidas de apresentação HTML correspondem aos 17 cartões e ao resumo de filtros na interface. As três colunas calculadas por `RELATED` são resolvidas nos relacionamentos. |
 | Interações | O estado React controla filtros, painel lateral, seleção nos visuais e detalhes. A seleção nos gráficos preserva o valor dos cartões, de acordo com as interações explícitas do PBIX. URLs com fragmentos abrem páginas e detalhes no GitHub Pages. A sessão mantém os filtros durante a navegação. |
-| Gráficos e mapa | Apache ECharts. A malha municipal é um GeoJSON local com os limites dos quatro municípios atendidos e de municípios do entorno. Os marcadores usam as coordenadas simuladas e o volume de ordens. |
-| Entrega | Vite cria HTML, CSS, JavaScript e arquivos de dados estáticos. Em execução, o painel usa arquivos do próprio site e dispensa serviços, credenciais de API e infraestrutura paga. |
+| Gráficos e mapa | Apache ECharts nos gráficos e Leaflet no mapa interativo. O mapa de ruas usa OpenStreetMap. Os marcadores usam as coordenadas simuladas e o volume de ordens. |
+| Entrega | Vite cria HTML, CSS, JavaScript e arquivos de dados estáticos. O painel carrega os dados simulados do próprio site. A base de ruas é gratuita, usa uma fonte externa e dispensa credenciais de API. |
 
 ### Exemplo de tradução DAX
 
@@ -56,7 +56,9 @@ npm run build
 
 Ele valida as colunas e as chaves dos relacionamentos, converte vírgulas decimais e preserva campos vazios como valores nulos. Revise qualquer nova base antes de versionar os arquivos gerados. As regras DAX são mantidas em TypeScript e mudanças nas fórmulas do TMDL exigem a atualização correspondente no código e nos testes.
 
-A malha municipal foi obtida da [API de malhas do IBGE](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3), com qualidade máxima e formato GeoJSON. Os municípios atendidos são São Paulo (3550308), Osasco (3534401), Guarulhos (3518800) e Santo André (3547809). A malha inclui mais 12 municípios do entorno para dar contexto ao mapa. Os nomes e as posições dos rótulos das quatro áreas atendidas foram definidos na composição local. A fonte cartográfica é o IBGE.
+O Leaflet carrega apenas as imagens do mapa de ruas necessárias à navegação a partir do serviço público do OpenStreetMap. Ruas e bairros ficam visíveis conforme o nível de zoom. O mapa mostra a atribuição ao [OpenStreetMap](https://www.openstreetmap.org/copyright) e segue a [política de uso do serviço de tiles](https://operations.osmfoundation.org/policies/tiles/). Para trocar a origem no build, use `VITE_OSM_TILE_URL` com um serviço compatível e a mesma atribuição, ou ajuste a atribuição em `src/map.tsx`.
+
+Se a base de ruas estiver indisponível, o painel mantém os marcadores e usa a malha municipal local. A malha foi obtida da [API de malhas do IBGE](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3), com qualidade máxima e formato GeoJSON. Os municípios atendidos são São Paulo (3550308), Osasco (3534401), Guarulhos (3518800) e Santo André (3547809). A malha inclui mais 12 municípios do entorno para dar contexto ao mapa. Os nomes e as posições dos rótulos das quatro áreas atendidas foram definidos na composição local. A fonte cartográfica é o IBGE.
 
 ## Publicar no GitHub Pages
 
@@ -72,5 +74,5 @@ A malha municipal foi obtida da [API de malhas do IBGE](https://servicodados.ibg
 - Os testes conferem totais obtidos independentemente dos CSVs, recortes por mês e cidade, valores em branco, saldo histórico e os totais das 17 tabelas de detalhe.
 - O build foi exercitado no Chromium em desktop e em largura de 390 px, servido também em um subdiretório equivalente ao de um site de projeto do GitHub Pages. Foram conferidos navegação, filtros, busca e paginação de detalhes e seleção no mapa. A publicação no GitHub Pages depende de configurar o repositório de destino e executar o workflow.
 - Ainda falta comparar valores e aparência com o relatório **em execução** no Power BI, incluindo medidas em combinações de filtros, estados dos marcadores, ordenação e formatação. Os materiais fornecidos incluem o layout configurado, mas não capturas ou gravações da execução.
-- Os componentes React reproduzem a função dos cartões HTML. Os gráficos e a matriz usam layout web responsivo. O mapa usa a malha do IBGE e marcadores ECharts, com limites municipais detalhados e estilo cartográfico próprio.
+- Os componentes React reproduzem a função dos cartões HTML. Os gráficos e a matriz usam layout web responsivo. O mapa usa tiles do OpenStreetMap com Leaflet e tem uma base municipal do IBGE para contingência.
 - As interações explícitas `NoFilter` e `DataFilter` orientaram a implementação. O destaque parcial padrão do Power BI entre gráficos foi adaptado para recorte no gráfico de destino. A equivalência de cada estado de seleção e retorno continua pendente de comparação com o original.

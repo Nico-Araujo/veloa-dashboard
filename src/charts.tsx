@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as echarts from 'echarts/core'
-import { BarChart, LineChart, ScatterChart } from 'echarts/charts'
-import { AriaComponent, GeoComponent, GridComponent, LegendComponent, TooltipComponent, type GeoComponentOption } from 'echarts/components'
+import { BarChart, LineChart } from 'echarts/charts'
+import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { EChartsCoreOption } from 'echarts/core'
 import theme from './theme.json'
 import { compareCells, filterRows, formatCell, groupRows, measure, monthField, percentFields, type Row, type Rule, type Visual } from './model'
 
-echarts.use([BarChart, LineChart, ScatterChart, AriaComponent, GeoComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
+echarts.use([BarChart, LineChart, AriaComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
 const palette = theme.dataColors
 export const asset = (relative: string) => new URL(import.meta.env.BASE_URL + relative, document.baseURI).href
@@ -19,9 +19,7 @@ const plotDefaults = {
   aria: { enabled: true }
 }
 
-function Chart({ option, title, select, mapControls = false }: {
-  option: EChartsCoreOption; title: string; select: (rules: Rule[]) => void; mapControls?: boolean
-}) {
+function Chart({ option, title, select }: { option: EChartsCoreOption; title: string; select: (rules: Rule[]) => void }) {
   const el = useRef<HTMLDivElement>(null)
   const instance = useRef<echarts.EChartsType | null>(null)
   const handler = useRef(select)
@@ -41,31 +39,8 @@ function Chart({ option, title, select, mapControls = false }: {
       instance.current = null
     }
   }, [])
-  useEffect(() => {
-    const chart = instance.current
-    if (!chart) return
-    const geoState = mapControls ? (chart.getOption()?.geo as GeoComponentOption[] | undefined)?.[0] : undefined
-    const next = geoState ? { ...option, geo: { ...(option.geo as GeoComponentOption), center: geoState.center, zoom: geoState.zoom } } : option
-    chart.setOption(next, { notMerge: true })
-  }, [option, mapControls])
-
-  function zoom(factor: number) {
-    const chart = instance.current
-    if (!chart) return
-    chart.dispatchAction({ type: 'geoRoam', componentType: 'geo', zoom: factor,
-      originX: chart.getWidth() / 2, originY: chart.getHeight() / 2 })
-  }
-
-  const canvas = <div className="chart-canvas" ref={el} role="img" aria-label={title} />
-  if (!mapControls) return canvas
-  return <div className="map-canvas-wrap">
-    {canvas}
-    <div className="map-controls" role="group" aria-label="Controles do mapa">
-      <button type="button" aria-label="Aproximar mapa" onClick={() => zoom(1.25)}>+</button>
-      <button type="button" aria-label="Afastar mapa" onClick={() => zoom(0.8)}>−</button>
-      <button type="button" aria-label="Restaurar enquadramento" onClick={() => instance.current?.setOption(option, { notMerge: true })}>↺</button>
-    </div>
-  </div>
+  useEffect(() => { instance.current?.setOption(option, { notMerge: true }) }, [option])
+  return <div className="chart-canvas" ref={el} role="img" aria-label={title} />
 }
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char =>
@@ -145,63 +120,4 @@ function createPlot(visual: Visual, rows: Row[]): EChartsCoreOption | null {
     yAxis: horizontal ? category : combined ? [valueAxis(values[0].field), valueAxis(values.at(-1)!.field)] : valueAxis(values[0].field),
     series
   }
-}
-
-export function NetworkMap({ locations, rows, selected, onSelect }: {
-  locations: Row[]; rows: Row[]; selected: string | null; onSelect: (rules: Rule[]) => void
-}) {
-  const option = useMemo(() => {
-    const byLocation = groupRows(rows, 'Chave do polo')
-    const types = ['Coleta', 'Oficina']
-    const mapColors = ['#0870bd', '#b35812']
-    const municipalities = ['São Paulo', 'Osasco', 'Guarulhos', 'Santo André']
-    const series = types.map((type, index) => ({
-      name: type, type: 'scatter', coordinateSystem: 'geo',
-      z: 4,
-      itemStyle: { color: mapColors[index], borderColor: '#fff', borderWidth: 2, shadowBlur: 6, shadowColor: '#17365445' },
-      symbolSize: (value: [number, number, number]) => Math.max(9, Math.min(24, Math.sqrt(value[2]) * 0.74)),
-      data: locations.flatMap(location => {
-        const key = String(location['Chave do polo'])
-        const orders = byLocation.get(key) ?? []
-        const volume = measure('Ordens no mapa', orders)
-        if (!volume || location['Tipo de ponto'] !== type) return []
-        return [{
-          name: location['Ponto da rede'], value: [location.Longitude, location.Latitude, volume],
-          overdue: measure('Fila vencida', orders), punctuality: measure('Pontualidade', orders),
-          itemStyle: { opacity: selected && selected !== key ? 0.32 : 1, borderWidth: selected === key ? 3 : 2 },
-          rules: [{ field: 'Chave do polo', values: [key] }]
-        }]
-      })
-    }))
-    return {
-      ...plotDefaults,
-      geo: {
-        map: 'municipios-veloa', roam: true, silent: true,
-        boundingCoords: [[-46.865, -23.37], [-46.365, -23.75]], aspectScale: 0.92,
-        scaleLimit: { min: 0.8, max: 6 }, top: 38, bottom: 0, right: 0, left: 0,
-        itemStyle: { areaColor: '#e9eded', borderColor: '#fff', borderWidth: 1.4 },
-        label: { show: false },
-        regions: municipalities.map(name => ({
-          name,
-          itemStyle: { areaColor: '#d6e7ee', borderColor: '#9ebac8', borderWidth: 1.2 },
-          label: { show: true, color: '#24465b', fontWeight: 700, fontSize: 11,
-            textBorderColor: '#f7fcff', textBorderWidth: 3 }
-        }))
-      },
-      legend: { top: 10, left: 12, data: types, selectedMode: false, icon: 'circle', itemWidth: 10, itemHeight: 10 },
-      tooltip: {
-        trigger: 'item', confine: true,
-        formatter: (item: { data: { name: string; value: number[]; overdue: number; punctuality: number | null }; seriesName: string }) =>
-          `<b>${escapeHtml(item.data.name)}</b><br>${escapeHtml(item.seriesName)} · ${formatCell('Ordens no mapa', item.data.value[2])} ordens<br>Fila vencida · ${formatCell('Fila vencida', item.data.overdue)}<br>Pontualidade · ${formatCell('Pontualidade', item.data.punctuality)}`
-      },
-      series
-    }
-  }, [locations, rows, selected])
-  return <Chart option={option} title="Mapa dos pontos fictícios da rede Veloa" select={onSelect} mapControls />
-}
-
-export async function loadMap() {
-  const response = await fetch(asset('data/municipios.geojson'))
-  if (!response.ok) throw new Error('Não foi possível carregar a malha municipal.')
-  echarts.registerMap('municipios-veloa', await response.json())
 }
