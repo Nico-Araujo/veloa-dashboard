@@ -1,2 +1,76 @@
-# veloa-dashboard
-Veloa | Análise de manutenção de frota
+# Veloa | Análise de manutenção de frota
+
+Dashboard de uma rede fictícia de bicicletas elétricas, reconstruído para a web a partir do relatório Veloa v5. A base de demonstração tem 9.638 ordens, 12 pontos simulados, 8 modalidades e 789 dias de calendário. O recorte da agenda usa **Limite de oficina**. A data de corte do cenário é **30 de novembro de 2026**, conforme o modelo de origem.
+
+O painel tem sete páginas no menu e uma página de detalhes acessível pelos cartões. Os filtros aceitam múltipla seleção e acompanham a navegação. Em **Visão geral**, a matriz permite abrir os bairros de cada município. Em **Mapa da rede**, a seleção de um ponto filtra a tabela e o gráfico lateral. Os detalhes têm busca, ordenação, paginação e um total calculado para todo o recorte.
+
+## Executar no Linux
+
+Use Node.js 22.12 ou superior, com npm. Execute na raiz deste projeto.
+
+```sh
+npm ci
+npm run dev
+```
+
+Abra o endereço que o Vite imprimir. Os comandos abaixo verificam e servem a versão de produção.
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+O resultado do build fica em `dist/`. A aplicação carrega os dados por HTTP, inclusive durante o desenvolvimento local.
+
+## Arquitetura
+
+| Camada | Implementação |
+|---|---|
+| Interface | React e TypeScript. CSS responsivo adapta a barra lateral, os cartões e os gráficos a telas menores. |
+| Referência visual | `src/report.json` contém posições, campos, títulos, ordenações, filtros explícitos e regras de interação selecionados dos JSONs do **PBIX**. A capa reutiliza a ilustração do pacote. |
+| Modelo | `src/model.ts` relaciona os CSVs normalizados de ordens, locais, modalidades e calendário. Os cálculos são funções TypeScript baseadas no **TMDL**, com tratamento explícito de brancos e divisões por zero. |
+| Indicadores | Os 25 cálculos numéricos, a data de comparação e o saldo histórico são implementados em TypeScript. As 18 medidas de apresentação HTML correspondem aos 17 cartões e ao resumo de filtros na interface. As três colunas calculadas por `RELATED` são resolvidas nos relacionamentos. |
+| Interações | O estado React controla filtros, painel lateral, seleção nos visuais e detalhes. A seleção nos gráficos preserva o valor dos cartões, de acordo com as interações explícitas do PBIX. URLs com fragmentos abrem páginas e detalhes no GitHub Pages. A sessão mantém os filtros durante a navegação. |
+| Gráficos e mapa | Apache ECharts. A malha municipal é um GeoJSON local com os limites simplificados dos quatro municípios. Os marcadores usam as coordenadas simuladas e o volume de ordens. |
+| Entrega | Vite cria HTML, CSS, JavaScript e arquivos de dados estáticos. Em execução, o painel usa arquivos do próprio site e dispensa serviços, credenciais de API e infraestrutura paga. |
+
+### Exemplo de tradução DAX
+
+- **Pontualidade** divide entregas no prazo por entregas concluídas, recalculando o denominador dentro do recorte. Um denominador zero produz um valor em branco.
+- **Taxa de remarcação** divide ordens com dias remarcados acima de zero por todas as ordens no recorte.
+- **Fila vencida** conta ordens na categoria de agenda correspondente. A comparação mensal do cartão usa o **saldo vencido no fechamento**. Esse cálculo remove o recorte do calendário para reconstruir o saldo histórico e mantém os demais filtros.
+- **Custo de manutenção** e **Horas de bancada** somam os campos simulados da base. O cartão divide cada total pelas entregas concluídas para apresentar a média por ordem concluída.
+
+## Dados e reprodução
+
+A aplicação usa a versão normalizada dos quatro CSVs identificados como simulados. O projeto contém apenas as colunas de demonstração previstas no importador e os recursos selecionados do relatório. O pacote ZIP, o PBIX completo, o projeto PBIP e o cache do modelo não fazem parte do build. A geografia dos municípios é real e a localização operacional da Veloa é ilustrativa.
+
+O importador está incluído para reproduzir os dados e o inventário publicado. Use Python 3 e mantenha o pacote original fora do repositório.
+
+```sh
+python3 scripts/import_package.py "/caminho/Veloa v5 - Pacote completo.zip"
+npm test
+npm run build
+```
+
+Ele valida as colunas e as chaves dos relacionamentos, converte vírgulas decimais e preserva campos vazios como valores nulos. Revise qualquer nova base antes de versionar os arquivos gerados. As regras DAX são mantidas em TypeScript e mudanças nas fórmulas do TMDL exigem a atualização correspondente no código e nos testes.
+
+A malha municipal foi obtida da [API de malhas do IBGE](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3), com qualidade mínima e formato GeoJSON. Os códigos usados são 3550308 (São Paulo), 3534401 (Osasco), 3518800 (Guarulhos) e 3547809 (Santo André). As quatro feições foram reunidas e receberam a propriedade `name` para uso no mapa. A fonte cartográfica é o IBGE.
+
+## Publicar no GitHub Pages
+
+1. Crie um **repositório público** no GitHub e coloque o conteúdo desta pasta na raiz dele, incluindo `.github/workflows/pages.yml` e `package-lock.json`.
+2. Em **Settings → Pages → Build and deployment**, escolha **GitHub Actions** como origem.
+3. Envie as alterações ao branch `main` ou execute manualmente **Publicar Veloa no GitHub Pages** na aba **Actions**. O fluxo instala as dependências, executa os testes, gera `dist/` e publica o artefato.
+4. Use o endereço exibido no ambiente `github-pages`. O padrão de um site de projeto é `https://<usuario>.github.io/<repositorio>/`. O Vite gera caminhos relativos e a navegação por fragmentos funciona nesse subdiretório.
+
+[Documentação do GitHub Pages](https://docs.github.com/en/pages/quickstart) · [Publicação estática com Vite](https://vite.dev/guide/static-deploy.html#github-pages)
+
+## Validação e comparações pendentes
+
+- Os testes conferem totais obtidos independentemente dos CSVs, recortes por mês e cidade, valores em branco, saldo histórico e os totais das 17 tabelas de detalhe.
+- O build foi exercitado no Chromium em desktop e em largura de 390 px, servido também em um subdiretório equivalente ao de um site de projeto do GitHub Pages. Foram conferidos navegação, filtros, busca e paginação de detalhes e seleção no mapa. A publicação no GitHub Pages depende de configurar o repositório de destino e executar o workflow.
+- Ainda falta comparar valores e aparência com o relatório **em execução** no Power BI, incluindo medidas em combinações de filtros, estados dos marcadores, ordenação e formatação. Os materiais fornecidos incluem o layout configurado, mas não capturas ou gravações da execução.
+- Os componentes React reproduzem a função dos cartões HTML. Os gráficos e a matriz usam layout web responsivo. O mapa usa a malha do IBGE e marcadores ECharts, com geometria simplificada e sem o estilo de mapa-base do Azure Maps.
+- As interações explícitas `NoFilter` e `DataFilter` orientaram a implementação. O destaque parcial padrão do Power BI entre gráficos foi adaptado para recorte no gráfico de destino. A equivalência de cada estado de seleção e retorno continua pendente de comparação com o original.

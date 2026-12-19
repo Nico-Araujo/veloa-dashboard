@@ -1,0 +1,258 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import cards from './cards.json'
+import report from './report.json'
+import { asset, DataPlot, loadMap, NetworkMap } from './charts'
+import { OrdersTable, Scorecard, SiteTable } from './tables'
+import { calendarFields, cardChange, compareCells, divide, filterRows, formatCell, joinData, measure, monthField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
+import './style.css'
+
+const pages: Page[] = report
+const menu = pages.filter(page => page.slug !== 'detalhes')
+const detailPage = pages.find(page => page.slug === 'detalhes')!
+const details = Object.fromEntries(detailPage.visuals.filter(visual => visual.kind === 'tableEx').map(visual => [visual.title.split(' · ')[0], visual]))
+const cardSettings: Record<string, { direction: number; icon: string; snapshot: boolean }> = cards
+const defaultMetric = 'Ordens registradas'
+const placeFields = new Set(['Município', 'Bairro de operação', 'Tipo de ponto'])
+const mapOnly = 'Tipo de ponto'
+const filterNames: Record<string, string> = {
+  'Ano da agenda': 'Ano', 'Mês da agenda': 'Mês-limite', 'Município': 'Município', 'Bairro de operação': 'Bairro',
+  'Tipo de manutenção': 'Tipo de manutenção', 'Urgência da revisão': 'Urgência', [mapOnly]: 'Tipo de ponto'
+}
+type Selection = { source: string; rules: Rule[] }
+
+function readRoute() {
+  const [slug, metric, origin] = window.location.hash.slice(1).split('/')
+  const page = pages.find(item => item.slug === slug) ?? pages[0]
+  let decoded = defaultMetric
+  try { decoded = decodeURIComponent(metric ?? defaultMetric) } catch { /* Use the register for malformed routes. */ }
+  const from = menu.find(item => item.slug === origin) ?? menu[0]
+  return { page, metric: Object.hasOwn(details, decoded) ? decoded : defaultMetric, from }
+}
+
+function detailLink(metric: string, from: Page) {
+  return `#detalhes/${encodeURIComponent(metric)}/${from.slug}`
+}
+
+function useRoute() {
+  const [route, setRoute] = useState(readRoute)
+  useEffect(() => {
+    const update = () => setRoute(readRoute())
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return route
+}
+
+function App() {
+  const [state, setState] = useState<{ data: Dataset } | { error: string } | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(asset('data/frota.json'), { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('Não foi possível carregar os dados da frota.')
+        return response.json() as Promise<Dataset>
+      })
+      .then(data => setState({ data }))
+      .catch((error: Error) => { if (!controller.signal.aborted) setState({ error: error.message }) })
+    return () => controller.abort()
+  }, [])
+  if (!state) return <main className="startup" role="status">Carregando o painel Veloa…</main>
+  if ('error' in state) return <main className="startup" role="alert"><p>{state.error}</p><button type="button" onClick={() => window.location.reload()}>Tentar novamente</button></main>
+  return <Dashboard data={state.data} />
+}
+
+function Dashboard({ data }: { data: Dataset }) {
+  const allRows = useMemo(() => joinData(data), [data])
+  const { page, metric, from } = useRoute()
+  const [filters, setFilters] = useState<Record<string, string[]>>({})
+  const [panel, setPanel] = useState<'pages' | 'filters'>('pages')
+  const [cross, setCross] = useState<{ slug: string; selection: Selection } | null>(null)
+  const [map, setMap] = useState<'idle' | 'ready' | 'error'>('idle')
+  const [mapAttempt, setMapAttempt] = useState(0)
+  const home = page.slug === 'inicio'
+  const isMap = page.slug === 'mapa'
+  const isDetail = page.slug === 'detalhes'
+  const selection = cross?.slug === page.slug ? cross.selection : null
+  const rules = useMemo(() => Object.entries(filters).filter(([field, values]) => values.length && (isMap || field !== mapOnly)).map(([field, values]) => ({ field, values })), [filters, isMap])
+  const scoped = useMemo(() => filterRows(allRows, [...rules, ...page.filters]), [allRows, rules, page.filters])
+  const calendar = useMemo(() => filterRows(data.calendar, rules.filter(rule => calendarFields.has(rule.field))), [data.calendar, rules])
+  const nonCalendar = useMemo(() => filterRows(allRows, [...rules.filter(rule => !calendarFields.has(rule.field)), ...page.filters]), [allRows, rules, page.filters])
+
+  useEffect(() => {
+    document.title = page.slug === 'inicio' ? 'Veloa | Análise de manutenção de frota' : `${page.title} | Veloa`
+    window.scrollTo(0, 0)
+  }, [page])
+  const mapReady = map === 'ready'
+  useEffect(() => {
+    if (!isMap || mapReady) return
+    let active = true
+    loadMap().then(() => { if (active) setMap('ready') }).catch(() => { if (active) setMap('error') })
+    return () => { active = false }
+  }, [isMap, mapAttempt, mapReady])
+
+  function select(source: string, rules: Rule[]) {
+    if (selection?.source === source && JSON.stringify(selection.rules) === JSON.stringify(rules)) setCross(null)
+    else setCross({ slug: page.slug, selection: { source, rules } })
+  }
+
+  function selectFilter(field: string, values: string[]) {
+    setFilters(previous => ({ ...previous, [field]: values }))
+    setCross(null)
+  }
+
+  function scopedFor(visual: Visual) {
+    if (!selection || visual.id === selection.source) return scoped
+    const interaction = page.interactions.find(item => item.source === selection.source && item.target === visual.id)
+    if (interaction?.type === 'NoFilter' || (visual.kind === 'azureMap' && selection.rules[0]?.field === 'Chave do polo')) return scoped
+    return filterRows(scoped, selection.rules)
+  }
+
+  const slicers = page.visuals.filter(visual => visual.kind === 'slicer').map(visual => visual.roles.Values![0].field)
+  const metrics = page.visuals.filter(visual => visual.kind === 'card').map(visual => visual.roles.content![0].field.replace('Cartão HTML • ', ''))
+  const subtitle = page.texts.find(text => text !== page.title && !/filtros|Voltar/.test(text) && text.length > 20)
+  const visuals = page.visuals.filter(visual => !['card', 'slicer'].includes(visual.kind))
+  const mapVisual = visuals.find(visual => visual.kind === 'azureMap')
+  const mapTable = visuals.find(visual => visual.kind === 'tableEx')
+  const mapChart = visuals.find(visual => visual.kind === 'barChart')
+  const mapPin = selection?.rules.find(rule => rule.field === 'Chave do polo')?.values[0] ?? null
+
+  function visualPanel(visual: Visual, children: ReactNode) {
+    return <section key={visual.id} className="panel viz"><h2>{visual.title}</h2>{children}</section>
+  }
+  function chartPanel(visual: Visual) {
+    return visualPanel(visual, visual.kind === 'pivotTable'
+      ? <Scorecard visual={visual} rows={scopedFor(visual)} onSelect={rules => select(visual.id, rules)} />
+      : <DataPlot visual={visual} rows={scopedFor(visual)} onSelect={rules => select(visual.id, rules)} />)
+  }
+
+  return <div className={`workspace ${home ? 'home-workspace' : ''}`}>
+    <a className="skip" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Ir para o conteúdo</a>
+    <aside className="sidebar" aria-label="Painel lateral">
+      <a className="wordmark" href="#inicio" aria-label="Veloa, início">veloa<span>.</span></a>
+      <div className="brand-caption">Manutenção de frota</div>
+      <div className="side-tabs" aria-label="Painel lateral">
+        <button type="button" aria-pressed={panel === 'pages'} onClick={() => setPanel('pages')}>Páginas</button>
+        <button type="button" aria-pressed={panel === 'filters'} onClick={() => setPanel('filters')}>Filtros{rules.length ? ` (${rules.length})` : ''}</button>
+      </div>
+      {panel === 'pages' ? <nav aria-label="Páginas do relatório">
+        {menu.map(item => <a key={item.slug} href={`#${item.slug}`} aria-current={page.slug === item.slug ? 'page' : undefined}>{item.title}</a>)}
+      </nav> : <div className="filter-list" id="panel-filters">
+        {slicers.map(field => {
+          const source = calendarFields.has(field) ? data.calendar : placeFields.has(field) ? data.locations
+            : field === 'Tipo de manutenção' ? data.services : data.orders
+          const relevant = rules.filter(rule => rule.field !== field && (calendarFields.has(field) && calendarFields.has(rule.field) || placeFields.has(field) && placeFields.has(rule.field)))
+          const choices = filterRows(source, relevant)
+          const options = [...new Set([...choices.map(row => String(row[field])), ...(filters[field] ?? [])])]
+          const monthOrder = new Map(data.calendar.map(row => [String(row[monthField]), row['Ordem mensal']]))
+          options.sort((a, b) => field === monthField ? compareCells(monthOrder.get(a) ?? null, monthOrder.get(b) ?? null) : compareCells(a, b))
+          return <Filter key={field} field={field} options={options} selected={filters[field] ?? []} update={values => selectFilter(field, values)} />
+        })}
+        <button className="filter-reset" type="button" disabled={!rules.length} onClick={() => { setFilters({}); setCross(null) }}>Limpar filtros</button>
+      </div>}
+      <div className="sidebar-footer"><b>Dados simulados</b><span>Corte em 30 nov 2026</span></div>
+    </aside>
+
+    <main id="main-content" tabIndex={-1} className={home ? 'main landing' : 'main'}>
+      <header className="page-header">
+        {!home && <div><h1>{page.title}</h1>{subtitle && <p>{subtitle}</p>}</div>}
+        <button className="filters-toggle" type="button" aria-expanded={panel === 'filters'} onClick={() => setPanel(panel === 'filters' ? 'pages' : 'filters')}>
+          <span aria-hidden="true">{panel === 'filters' ? '−' : '+'}</span> {panel === 'filters' ? 'Ocultar filtros' : 'Expandir filtros'}
+        </button>
+      </header>
+
+      {home && <section className="hero">
+        <div className="hero-copy">
+          <p className="eyebrow">Projeto de portfólio</p>
+          <h1>Manutenção<br />da frota Veloa</h1>
+          <p className="intro">{page.texts.find(text => text.startsWith('Painel de uma rede'))}</p>
+          <div className="hero-actions">
+            <a className="primary" href="#visao-geral">Explorar visão geral</a>
+            <a className="secondary" href={detailLink(defaultMetric, page)}>Abrir registro de ordens</a>
+          </div>
+          <p className="hero-period">{page.texts.find(text => text.startsWith('Jan 2025'))}</p>
+        </div>
+        <div className="hero-visual"><div className="rings" aria-hidden="true" /><img src={asset('assets/bicicleta-eletrica-azul.png')} alt="Ilustração de uma bicicleta elétrica azul da Veloa" /></div>
+      </section>}
+
+      {!isDetail && metrics.length > 0 && <section className={`kpis kpis-${metrics.length}`} aria-label="Indicadores">
+        {metrics.map(name => <MetricCard key={name} name={name} page={page} rows={scoped} calendar={calendar} nonCalendar={nonCalendar} />)}
+      </section>}
+
+      {!isDetail && (rules.length > 0 || selection) && <div className="active-context">
+        <FilterSummary rules={rules} />
+        {selection && <button className="selection" type="button" onClick={() => setCross(null)}>Limpar seleção · {selection.rules.map(rule => rule.values.join(', ') || '(Em branco)').join(' / ')} <span aria-hidden="true">×</span></button>}
+      </div>}
+
+      {isDetail ? <>
+        <div className="detail-actions">
+          <a className="secondary" href={`#${from.slug}`}>Voltar à análise</a>
+          <label>Indicador <select value={metric} onChange={event => { location.hash = detailLink(event.target.value, from) }}>
+            {Object.keys(cardSettings).map(name => <option key={name}>{name}</option>)}
+          </select></label>
+        </div>
+        <div className="summary"><h2>Recorte aplicado</h2><FilterSummary rules={rules} /><p>{page.texts.find(text => text.startsWith('Os filtros'))}</p></div>
+        <OrdersTable key={metric} visual={details[metric]} rows={scoped} />
+      </> : isMap && mapVisual && mapTable && mapChart ? <div className="map-layout">
+        <div className="map-main">
+          {visualPanel(mapVisual, map === 'ready'
+            ? <NetworkMap locations={data.locations} rows={scopedFor(mapVisual)} selected={mapPin} onSelect={rules => select(mapVisual.id, rules)} />
+            : <div className="empty">{map === 'error' ? <><p>Não foi possível carregar o mapa.</p><button type="button" onClick={() => { setMap('idle'); setMapAttempt(value => value + 1) }}>Tentar novamente</button></> : 'Carregando mapa…'}</div>)}
+          <p className="map-caption">O tamanho do marcador acompanha o volume de ordens. Locais simulados e coordenadas aproximadas. Malha municipal do <a href="https://servicodados.ibge.gov.br/api/docs/malhas?versao=3">IBGE</a>.</p>
+        </div>
+        <div className="map-side">
+          {visualPanel(mapTable, <SiteTable visual={mapTable} rows={scopedFor(mapTable)} onSelect={rules => select(mapVisual.id, rules)} />)}
+          {chartPanel(mapChart)}
+        </div>
+      </div> : !home && <div className="analysis-grid">
+        <div className="chart-row wide">{visuals.filter(visual => visual.box[1] < 500).map(chartPanel)}</div>
+        <div className="chart-row thirds">{visuals.filter(visual => visual.box[1] >= 500).map(chartPanel)}</div>
+      </div>}
+    </main>
+  </div>
+}
+
+function Filter({ field, options, selected, update }: { field: string; options: string[]; selected: string[]; update: (values: string[]) => void }) {
+  return <details className="filter">
+    <summary>{filterNames[field]}<span>{selected.length ? `${selected.length} selecionado${selected.length > 1 ? 's' : ''}` : 'Todos'}</span></summary>
+    <div className="filter-options" role="group" aria-label={filterNames[field]}>
+      {selected.length > 0 && <button className="clear-field" type="button" onClick={() => update([])}>Limpar seleção</button>}
+      {options.map(option => <label key={option}>
+        <input type="checkbox" checked={selected.includes(option)} onChange={event => update(event.target.checked ? [...selected, option] : selected.filter(value => value !== option))} />
+        {option}
+      </label>)}
+    </div>
+  </details>
+}
+
+function FilterSummary({ rules }: { rules: Rule[] }) {
+  if (!rules.length) return <span className="all-data">Todos os dados</span>
+  return <div className="filter-chips">{rules.map(rule => {
+    const values = [...rule.values].sort((a, b) => compareCells(a, b))
+    return <span key={rule.field} title={values.join(', ')}><b>{filterNames[rule.field]}</b> · {values.slice(0, 2).join(', ')}{values.length > 2 ? ` +${values.length - 2}` : ''}</span>
+  })}</div>
+}
+
+function MetricCard({ name, page, rows, calendar, nonCalendar }: { name: string; page: Page; rows: Row[]; calendar: Row[]; nonCalendar: Row[] }) {
+  const settings = cardSettings[name]
+  const value = measure(name, rows)
+  const change = settings.snapshot ? null : cardChange(name, calendar, nonCalendar)
+  const sign = change ? Math.sign(change.difference) : 0
+  const sentiment = sign * settings.direction
+  const avg = name === 'Horas de bancada' || name === 'Custo de manutenção' ? divide(value, measure('Entregas concluídas', rows) ?? 0) : null
+  return <article className="metric">
+    <h2><span aria-hidden="true">{settings.icon}</span>{name}</h2>
+    <p className="metric-value">{formatCell(name, value, true)}</p>
+    <div className="metric-context">
+      {settings.snapshot ? 'Posição em 30 nov 2026' : change
+        ? <><strong className={sentiment > 0 ? 'good' : sentiment < 0 ? 'bad' : ''}>{sign > 0 ? '▲' : sign < 0 ? '▼' : '•'} {change.variation}</strong><span>{name === 'Fila vencida' ? ' · Saldo da fila · ' : name === 'Agenda futura' ? ' · Agenda do mês · ' : ' · '}{change.period}</span></>
+        : 'Sem referência mensal'}
+    </div>
+    <div className="metric-footer">
+      <a href={detailLink(name, page)} aria-label={`Ver detalhe: ${name}`}>Ver detalhe</a>
+      {avg !== null && <span title="Média por ordem concluída">{name === 'Horas de bancada' ? `${Math.round(avg * 60)} min/ordem` : `${formatCell(name, avg)}/ordem`}</span>}
+    </div>
+  </article>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

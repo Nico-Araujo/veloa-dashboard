@@ -1,0 +1,75 @@
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { cardChange, comparisonDate, filterRows, joinData, measure, overdueBalance, type Dataset } from './model'
+import report from './report.json'
+import cards from './cards.json'
+
+const data: Dataset = JSON.parse(readFileSync(new URL('../public/data/frota.json', import.meta.url), 'utf8'))
+const orders = joinData(data)
+
+test('reproduz totais dos CSVs e as divisões do TMDL', () => {
+  assert.equal(measure('Ordens registradas', orders), 9638)
+  assert.equal(measure('Bicicletas atendidas', orders), 1140)
+  assert.equal(measure('Entregas concluídas', orders), 7915)
+  assert.equal(measure('Entregas no prazo', orders), 6312)
+  assert.equal(measure('Entregas com atraso', orders), 1603)
+  assert.equal(measure('Pontualidade', orders), 6312 / 7915)
+  assert.equal(measure('Fila vencida', orders), 470)
+  assert.equal(measure('Remarcações', orders), 1150)
+  assert.equal(measure('Taxa de remarcação', orders), 1150 / 9638)
+  assert.equal(measure('Custo de manutenção', orders)?.toFixed(2), '385952.79')
+  assert.equal(measure('Pontos de coleta ativos', orders), 8)
+  assert.equal(measure('Oficinas ativas', orders), 4)
+})
+
+test('aplica filtros de dimensões pelo relacionamento e preserva brancos', () => {
+  const subset = filterRows(orders, [
+    { field: 'Mês da agenda', values: ['nov/26'] },
+    { field: 'Município', values: ['Osasco'] }
+  ])
+  assert.equal(measure('Ordens registradas', subset), 104)
+  assert.equal(measure('Pontualidade', subset), 71 / 82)
+  assert.equal(measure('Fila vencida', subset), 21)
+  assert.equal(measure('Custo de manutenção', subset)?.toFixed(2), '4316.31')
+  assert.equal(measure('Pontualidade', []), null)
+  assert.equal(measure('Custo de manutenção', []), null)
+  assert.equal(measure('Ordens registradas', []), 0)
+  assert.equal(measure('Ordens no mapa', []), null)
+})
+
+test('usa saldo histórico da fila e respeita a janela de comparação', () => {
+  assert.equal(comparisonDate(data.calendar), '2026-11-30')
+  const future = filterRows(data.calendar, [{ field: 'Ano da agenda', values: ['2027'] }])
+  assert.equal(comparisonDate(future), null)
+  assert.equal(comparisonDate(future, true), '2027-02-28')
+  const oct = overdueBalance(orders, '2026-10-31')
+  const nov = overdueBalance(orders, '2026-11-30')
+  assert.notEqual(oct, null)
+  assert.notEqual(nov, null)
+  assert.equal(cardChange('Fila vencida', data.calendar, orders)?.difference, nov! - oct!)
+  assert.equal(cardChange('Pontualidade', future, orders), null)
+})
+
+test('todos os indicadores dos gráficos e das tabelas têm implementação', () => {
+  for (const page of report) {
+    for (const visual of page.visuals) {
+      for (const projections of Object.values(visual.roles)) {
+        for (const projection of projections ?? []) {
+          if (projection.measure && visual.kind !== 'card') measure(projection.field, orders)
+        }
+      }
+    }
+  }
+})
+
+test('as 17 tabelas de detalhe preservam o total de cada cartão', () => {
+  const detail = report.find(page => page.slug === 'detalhes')!
+  for (const name of Object.keys(cards)) {
+    const visual = detail.visuals.find(visual => visual.kind === 'tableEx' && visual.title.startsWith(name + ' ·'))
+    assert.ok(visual, name)
+    for (const rows of [orders, filterRows(orders, [{ field: 'Município', values: ['Osasco'] }])]) {
+      assert.equal(measure(name, filterRows(rows, visual.filters)), measure(name, rows), name)
+    }
+  }
+})
