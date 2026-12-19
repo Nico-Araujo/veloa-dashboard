@@ -4,6 +4,7 @@ import cards from './cards.json'
 import report from './report.json'
 import { asset, DataPlot } from './charts'
 import { NetworkMap } from './map'
+import { readShare, shareHash, type Selection } from './share'
 import { OrdersTable, Scorecard, SiteTable } from './tables'
 import { calendarFields, cardChange, compareCells, divide, filterRows, formatCell, joinData, measure, monthField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
 import './style.css'
@@ -20,15 +21,15 @@ const filterNames: Record<string, string> = {
   'Ano da agenda': 'Ano', 'Mês da agenda': 'Mês-limite', 'Município': 'Município', 'Bairro de operação': 'Bairro',
   'Tipo de manutenção': 'Tipo de manutenção', 'Urgência da revisão': 'Urgência', [mapOnly]: 'Tipo de ponto'
 }
-type Selection = { source: string; rules: Rule[] }
 
 function readRoute() {
-  const [slug, metric, origin] = window.location.hash.slice(1).split('/')
+  const [path, query = ''] = window.location.hash.slice(1).split('?')
+  const [slug, metric, origin] = path.split('/')
   const page = pages.find(item => item.slug === slug) ?? pages[0]
   let decoded = defaultMetric
   try { decoded = decodeURIComponent(metric ?? defaultMetric) } catch { /* Use the register for malformed routes. */ }
   const from = menu.find(item => item.slug === origin) ?? menu[0]
-  return { page, metric: Object.hasOwn(details, decoded) ? decoded : defaultMetric, from }
+  return { page, metric: Object.hasOwn(details, decoded) ? decoded : defaultMetric, from, shared: readShare(query, Object.keys(filterNames), page) }
 }
 
 function detailLink(metric: string, from: Page) {
@@ -65,8 +66,8 @@ function App() {
 
 function Dashboard({ data }: { data: Dataset }) {
   const allRows = useMemo(() => joinData(data), [data])
-  const { page, metric, from } = useRoute()
-  const [filters, setFilters] = useState<Record<string, string[]>>({})
+  const { page, metric, from, shared } = useRoute()
+  const [filters, setFilters] = useState<Record<string, string[]>>(() => shared?.filters ?? {})
   const [panel, setPanel] = useState<'pages' | 'filters'>('pages')
   const [cross, setCross] = useState<{ slug: string; selection: Selection } | null>(null)
   const home = page.slug === 'inicio'
@@ -82,6 +83,12 @@ function Dashboard({ data }: { data: Dataset }) {
     document.title = page.slug === 'inicio' ? 'Veloa | Análise de manutenção de frota' : `${page.title} | Veloa`
     window.scrollTo(0, 0)
   }, [page])
+
+  useEffect(() => {
+    if (!shared) return
+    setFilters(shared.filters)
+    setCross(shared.selection ? { slug: page.slug, selection: shared.selection } : null)
+  }, [page, shared])
 
   function investigateOverdue() {
     setFilters({ 'Município': ['Osasco'], [monthField]: ['nov/26'] })
@@ -105,6 +112,10 @@ function Dashboard({ data }: { data: Dataset }) {
     if (interaction?.type === 'NoFilter' || (visual.kind === 'azureMap' && selection.rules[0]?.field === 'Chave do polo')) return scoped
     return filterRows(scoped, selection.rules)
   }
+
+  const sharedPath = isDetail ? detailLink(metric, from).slice(1) : page.slug
+  const sharedUrl = new URL(window.location.href)
+  sharedUrl.hash = shareHash(sharedPath, rules, selection)
 
   const slicers = page.visuals.filter(visual => visual.kind === 'slicer').map(visual => visual.roles.Values![0].field)
   const metrics = page.visuals.filter(visual => visual.kind === 'card').map(visual => visual.roles.content![0].field.replace('Cartão HTML • ', ''))
@@ -154,6 +165,7 @@ function Dashboard({ data }: { data: Dataset }) {
     <main id="main-content" tabIndex={-1} className={home ? 'main landing' : 'main'}>
       {!home && <header className="page-header">
         <div><h1>{page.title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+        <CopyRecorte key={sharedUrl.href} url={sharedUrl.href} />
       </header>}
 
       {home && <section className="hero">
@@ -177,6 +189,7 @@ function Dashboard({ data }: { data: Dataset }) {
 
       {!isDetail && (rules.length > 0 || selection) && <div className="active-context">
         <FilterSummary rules={rules} />
+        {home && <CopyRecorte key={sharedUrl.href} url={sharedUrl.href} />}
         {selection && <button className="selection" type="button" onClick={() => setCross(null)}>Limpar seleção · {selection.rules.map(rule => rule.values.join(', ') || '(Em branco)').join(' / ')} <span aria-hidden="true">×</span></button>}
       </div>}
 
@@ -248,6 +261,25 @@ function MetricCard({ name, page, rows, calendar, nonCalendar }: { name: string;
       {avg !== null && <span title="Média por ordem concluída">{name === 'Horas de bancada' ? `${Math.round(avg * 60)} min/ordem` : `${formatCell(name, avg)}/ordem`}</span>}
     </div>
   </article>
+}
+
+function CopyRecorte({ url }: { url: string }) {
+  const [status, setStatus] = useState<'ready' | 'copied' | 'manual'>('ready')
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url)
+      setStatus('copied')
+    } catch {
+      setStatus('manual')
+    }
+  }
+
+  return <div className="copy-recorte">
+    <button className="secondary" type="button" onClick={copy}>Copiar link do recorte</button>
+    <span role="status">{status === 'copied' ? 'Link copiado' : status === 'manual' ? 'Selecione e copie o link abaixo.' : ''}</span>
+    {status === 'manual' && <input type="text" aria-label="Link do recorte" value={url} readOnly autoFocus onFocus={event => event.currentTarget.select()} />}
+  </div>
 }
 
 function OverdueExplanation({ overdue, total }: { overdue: number | null; total: number }) {

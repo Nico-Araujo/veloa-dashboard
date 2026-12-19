@@ -52,6 +52,10 @@ button:disabled { opacity: .5; cursor: default; }
 .filter-reset { border: 1px solid #98b5d7; border-radius: 7px; color: white; background: transparent; padding: 8px; margin-top: 3px; font-size: .82rem; }
 .main { min-width: 0; width: 100%; max-width: 1640px; margin: 0 auto; padding: 24px 30px 25px 26px; outline: none; }
 .page-header { display: flex; justify-content: space-between; align-items: start; gap: 14px; position: relative; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.copy-recorte { display: grid; justify-items: end; gap: 4px; flex-shrink: 0; max-width: 100%; }
+.copy-recorte span { font-size: .78rem; color: var(--muted); }
+.copy-recorte span:empty { display: none; }
+.copy-recorte input { width: min(270px, 100%); padding: 7px; border: 1px solid var(--line); border-radius: 6px; }
 .page-header::after { content: ""; position: absolute; bottom: -1px; left: 0; width: 55px; height: 2px; background: var(--yellow); }
 .page-header h1 { font-size: clamp(1.75rem, 2.65vw, 2.4rem); line-height: 1.16; letter-spacing: -.04em; }
 .page-header p { color: var(--muted); margin-top: 5px; font-size: .91rem; line-height: 1.5; }

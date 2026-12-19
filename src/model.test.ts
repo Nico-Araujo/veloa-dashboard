@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { cardChange, comparisonDate, filterRows, joinData, measure, overdueBalance, type Dataset } from './model'
 import report from './report.json'
 import cards from './cards.json'
+import { readShare, shareHash } from './share'
 
 const data: Dataset = JSON.parse(readFileSync(new URL('../public/data/frota.json', import.meta.url), 'utf8'))
 const orders = joinData(data)
@@ -72,4 +73,18 @@ test('as 17 tabelas de detalhe preservam o total de cada cartão', () => {
       assert.equal(measure(name, filterRows(rows, visual.filters)), measure(name, rows), name)
     }
   }
+})
+
+test('links compartilham filtros múltiplos com acentos e a seleção da matriz', () => {
+  const page = report.find(page => page.slug === 'visao-geral')!
+  const matrix = page.visuals.find(visual => visual.kind === 'pivotTable')!
+  const selection = { source: matrix.id, rules: [{ field: 'Município', values: ['São Paulo'] }] }
+  const hash = shareHash(page.slug, [
+    { field: 'Município', values: ['Osasco', 'São Paulo'] },
+    { field: 'Mês da agenda', values: ['nov/26'] }
+  ], selection)
+  const restored = readShare(hash.split('?')[1], ['Município', 'Mês da agenda'], page)
+  assert.deepEqual(restored?.filters, { 'Município': ['Osasco', 'São Paulo'], 'Mês da agenda': ['nov/26'] })
+  assert.deepEqual(restored?.selection, selection)
+  assert.equal(readShare('', ['Município'], page), null)
 })
