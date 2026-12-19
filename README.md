@@ -32,7 +32,7 @@ O resultado do build fica em `dist/`. A aplicação carrega os dados por HTTP, i
 | Modelo | `src/model.ts` relaciona os CSVs normalizados de ordens, locais, modalidades e calendário. Os cálculos são funções TypeScript baseadas no **TMDL**, com tratamento explícito de brancos e divisões por zero. |
 | Indicadores | Os 25 cálculos numéricos, a data de comparação e o saldo histórico são implementados em TypeScript. As 18 medidas de apresentação HTML correspondem aos 17 cartões e ao resumo de filtros na interface. As três colunas calculadas por `RELATED` são resolvidas nos relacionamentos. |
 | Interações | O estado React controla filtros, painel lateral, seleção nos visuais e detalhes. A seleção nos gráficos preserva o valor dos cartões, de acordo com as interações explícitas do PBIX. URLs com fragmentos abrem páginas e detalhes no GitHub Pages. A sessão mantém os filtros durante a navegação. |
-| Gráficos e mapa | Apache ECharts. A malha municipal é um GeoJSON local com os limites simplificados dos quatro municípios. Os marcadores usam as coordenadas simuladas e o volume de ordens. |
+| Gráficos e mapa | Apache ECharts. A malha municipal é um GeoJSON local com os limites dos quatro municípios atendidos e de municípios do entorno. Os marcadores usam as coordenadas simuladas e o volume de ordens. |
 | Entrega | Vite cria HTML, CSS, JavaScript e arquivos de dados estáticos. Em execução, o painel usa arquivos do próprio site e dispensa serviços, credenciais de API e infraestrutura paga. |
 
 ### Exemplo de tradução DAX
@@ -56,7 +56,7 @@ npm run build
 
 Ele valida as colunas e as chaves dos relacionamentos, converte vírgulas decimais e preserva campos vazios como valores nulos. Revise qualquer nova base antes de versionar os arquivos gerados. As regras DAX são mantidas em TypeScript e mudanças nas fórmulas do TMDL exigem a atualização correspondente no código e nos testes.
 
-A malha municipal foi obtida da [API de malhas do IBGE](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3), com qualidade mínima e formato GeoJSON. Os códigos usados são 3550308 (São Paulo), 3534401 (Osasco), 3518800 (Guarulhos) e 3547809 (Santo André). As quatro feições foram reunidas e receberam a propriedade `name` para uso no mapa. A fonte cartográfica é o IBGE.
+A malha municipal foi obtida da [API de malhas do IBGE](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3), com qualidade máxima e formato GeoJSON. Os municípios atendidos são São Paulo (3550308), Osasco (3534401), Guarulhos (3518800) e Santo André (3547809). A malha inclui mais 12 municípios do entorno para dar contexto ao mapa. Os nomes e as posições dos rótulos das quatro áreas atendidas foram definidos na composição local. A fonte cartográfica é o IBGE.
 
 ## Publicar no GitHub Pages
 
@@ -72,5 +72,5 @@ A malha municipal foi obtida da [API de malhas do IBGE](https://servicodados.ibg
 - Os testes conferem totais obtidos independentemente dos CSVs, recortes por mês e cidade, valores em branco, saldo histórico e os totais das 17 tabelas de detalhe.
 - O build foi exercitado no Chromium em desktop e em largura de 390 px, servido também em um subdiretório equivalente ao de um site de projeto do GitHub Pages. Foram conferidos navegação, filtros, busca e paginação de detalhes e seleção no mapa. A publicação no GitHub Pages depende de configurar o repositório de destino e executar o workflow.
 - Ainda falta comparar valores e aparência com o relatório **em execução** no Power BI, incluindo medidas em combinações de filtros, estados dos marcadores, ordenação e formatação. Os materiais fornecidos incluem o layout configurado, mas não capturas ou gravações da execução.
-- Os componentes React reproduzem a função dos cartões HTML. Os gráficos e a matriz usam layout web responsivo. O mapa usa a malha do IBGE e marcadores ECharts, com geometria simplificada e sem o estilo de mapa-base do Azure Maps.
+- Os componentes React reproduzem a função dos cartões HTML. Os gráficos e a matriz usam layout web responsivo. O mapa usa a malha do IBGE e marcadores ECharts, com limites municipais detalhados e estilo cartográfico próprio.
 - As interações explícitas `NoFilter` e `DataFilter` orientaram a implementação. O destaque parcial padrão do Power BI entre gráficos foi adaptado para recorte no gráfico de destino. A equivalência de cada estado de seleção e retorno continua pendente de comparação com o original.
