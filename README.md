@@ -1,6 +1,12 @@
 # Veloa | Análise de manutenção de frota
 
-Dashboard de uma rede fictícia de bicicletas elétricas, reconstruído para a web a partir do relatório Veloa v5. A base de demonstração tem 9.638 ordens, 12 pontos simulados, 8 modalidades e 789 dias de calendário. O recorte da agenda usa **Limite de oficina**. A data de corte do cenário é **30 de novembro de 2026**, conforme o modelo de origem.
+Desenvolvi o Veloa para o meu portfólio. É um dashboard web interativo para analisar entregas, atrasos e remarcações de uma frota fictícia de bicicletas elétricas. O painel permite comparar períodos e municípios, investigar as ordens por trás de cada indicador, compartilhar recortes e exportar resultados em CSV.
+
+[Dashboard ao vivo](https://nico-araujo.github.io/veloa-dashboard/) · [Investigar a fila vencida em Osasco](https://nico-araujo.github.io/veloa-dashboard/#visao-geral?recorte=1&f.Munic%C3%ADpio=Osasco&f.M%C3%AAs+da+agenda=nov%2F26)
+
+<img src="docs/veloa-fluxo.svg" alt="Fluxo do Veloa. Ordens simuladas alimentam os indicadores em TypeScript, o mapa, as comparações e os detalhes exportáveis em CSV." width="960">
+
+A base de demonstração tem 9.638 ordens, 12 pontos simulados, 8 modalidades e 789 dias de calendário. O recorte da agenda usa **Limite de oficina**. A data de corte do cenário é **30 de novembro de 2026**.
 
 O painel tem sete páginas no menu e uma página de detalhes acessível pelos cartões. A aba **Filtros**, ao lado de **Páginas**, aceita múltipla seleção e acompanha a navegação. Em **Visão geral**, a matriz permite abrir os bairros de cada município. **Comparar recortes** mostra ordens, pontualidade e remarcação lado a lado para dois meses ou dois municípios. Os seletores da comparação substituem os filtros da dimensão comparada e preservam os demais filtros nos dois lados. Em **Mapa da rede**, a seleção de um ponto filtra a tabela e o gráfico lateral. Os detalhes têm busca, ordenação, paginação e um total calculado para todo o recorte. Na capa, **Investigar a fila vencida** abre a Visão geral com Osasco e novembro de 2026 selecionados. O cartão **Fila vencida** explica a contagem no recorte e a comparação mensal em **Como é calculado?**. **Copiar link do recorte** inclui a página, os filtros aplicados e, quando houver, a seleção no gráfico, na matriz ou no mapa. Nos detalhes, o link também inclui o indicador exibido. **Baixar CSV** exporta todas as linhas que correspondem aos filtros e à busca, na ordem da tabela. O arquivo usa UTF-8, separador ponto e vírgula, vírgula decimal e datas ISO. As taxas são exportadas como frações numéricas e o total do painel fica fora do arquivo.
 
@@ -24,6 +30,8 @@ npm run preview
 O resultado do build fica em `dist/`. A aplicação carrega os dados por HTTP, inclusive durante o desenvolvimento local.
 
 ## Arquitetura
+
+O projeto começou como um protótipo de portfólio em Power BI. Na versão web, reimplementei as medidas DAX em TypeScript e adicionei a investigação da fila vencida, o compartilhamento de recortes e a exportação em CSV.
 
 | Camada | Implementação |
 |---|---|
