@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import cards from './cards.json'
 import report from './report.json'
@@ -83,6 +83,12 @@ function Dashboard({ data }: { data: Dataset }) {
     window.scrollTo(0, 0)
   }, [page])
 
+  function investigateOverdue() {
+    setFilters({ 'Município': ['Osasco'], [monthField]: ['nov/26'] })
+    setCross(null)
+    window.location.hash = '#visao-geral'
+  }
+
   function select(source: string, rules: Rule[]) {
     if (selection?.source === source && JSON.stringify(selection.rules) === JSON.stringify(rules)) setCross(null)
     else setCross({ slug: page.slug, selection: { source, rules } })
@@ -157,6 +163,7 @@ function Dashboard({ data }: { data: Dataset }) {
           <p className="intro">{page.texts.find(text => text.startsWith('Painel de uma rede'))}</p>
           <div className="hero-actions">
             <a className="primary" href="#visao-geral">Explorar visão geral</a>
+            <button className="secondary" type="button" onClick={investigateOverdue}>Investigar a fila vencida</button>
             <a className="secondary" href={detailLink(defaultMetric, page)}>Abrir registro de ordens</a>
           </div>
           <p className="hero-period">{page.texts.find(text => text.startsWith('Jan 2025'))}</p>
@@ -237,9 +244,28 @@ function MetricCard({ name, page, rows, calendar, nonCalendar }: { name: string;
     </div>
     <div className="metric-footer">
       <a href={detailLink(name, page)} aria-label={`Ver detalhe: ${name}`}>Ver detalhe</a>
+      {name === 'Fila vencida' && <OverdueExplanation overdue={value} total={rows.length} />}
       {avg !== null && <span title="Média por ordem concluída">{name === 'Horas de bancada' ? `${Math.round(avg * 60)} min/ordem` : `${formatCell(name, avg)}/ordem`}</span>}
     </div>
   </article>
+}
+
+function OverdueExplanation({ overdue, total }: { overdue: number | null; total: number }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+
+  return <>
+    <button className="row-link" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>Como é calculado?</button>
+    <dialog ref={dialog} className="metric-explanation" aria-labelledby={title}>
+      <h2 id={title}>Como é calculada a Fila vencida?</h2>
+      <p><strong>{formatCell('Fila vencida', overdue)} de {formatCell('Ordens registradas', total)} ordens</strong> estão classificadas como Fila vencida no recorte atual. O período é definido pela data de <strong>Limite de oficina</strong>.</p>
+      <p><strong>A comparação mensal</strong> usa o saldo de ordens vencidas no fechamento de cada mês. Ela conta as ordens que já tinham entrado na fila, cujo limite já havia passado e que ainda estavam sem entrega naquele dia. Ordens fora de serviço ficam fora desse saldo.</p>
+      <div className="metric-explanation-actions">
+        <a href="https://github.com/Nico-Araujo/veloa-dashboard/blob/main/src/model.ts">Ver regra no código</a>
+        <form method="dialog"><button className="secondary" type="submit" autoFocus>Fechar</button></form>
+      </div>
+    </dialog>
+  </>
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

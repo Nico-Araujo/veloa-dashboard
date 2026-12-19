@@ -86,6 +86,11 @@ button:disabled { opacity: .5; cursor: default; }
 .metric-context .bad { color: #a1303e; }
 .metric-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 5px; }
 .metric-footer a, .row-link, .map-caption a { color: #125ebd; font-weight: 700; }
+.metric-explanation { width: min(460px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 22px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 44px #122a4940; }
+.metric-explanation::backdrop { background: #122a4970; }
+.metric-explanation h2 { margin-bottom: 12px; font-size: 1.08rem; }
+.metric-explanation p { margin-bottom: 12px; font-size: .91rem; line-height: 1.55; }
+.metric-explanation-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: .85rem; }
 .metric-footer a:hover, .row-link:hover, .map-caption a:hover { text-decoration: underline; }
 .active-context { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 12px; }
 .filter-chips { display: flex; flex-wrap: wrap; gap: 5px; }
