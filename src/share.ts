@@ -1,4 +1,4 @@
-import type { Page, Rule } from './model'
+import { monthField, monthOfYearField, months, yearField, type Page, type Rule } from './model'
 
 export type Selection = { source: string; rules: Rule[] }
 
@@ -15,9 +15,20 @@ export function readShare(query: string, allowedFilters: string[], page: Page) {
   const params = new URLSearchParams(query)
   if (params.get('recorte') !== '1') return null
   const slicers = new Set(page.visuals.filter(visual => visual.kind === 'slicer').map(visual => visual.roles.Values?.[0]?.field))
+  if (slicers.has(monthField)) slicers.add(monthOfYearField)
   const filters = Object.fromEntries(allowedFilters.filter(field => slicers.has(field)).map(field =>
     [field, [...new Set(params.getAll(`f.${field}`).filter(Boolean))]]
   ))
+  const legacyMonths = filters[monthField] ?? []
+  const legacyYears = new Set(legacyMonths.map(value => value.split('/')[1]))
+  const [legacyYear] = legacyYears
+  if (legacyYears.size === 1 && /^\d{2}$/.test(legacyYear) && allowedFilters.includes(monthOfYearField)
+    && !filters[monthOfYearField]?.length && (!filters[yearField]?.length || filters[yearField].includes('20' + legacyYear))
+    && legacyMonths.every(value => months.includes(value.split('/')[0]) && /^.{3}\/\d{2}$/.test(value))) {
+    filters[yearField] = ['20' + legacyYear]
+    filters[monthOfYearField] = legacyMonths.map(value => value.split('/')[0])
+    delete filters[monthField]
+  }
   let selection: Selection | null = null
   try {
     const item = JSON.parse(params.get('selecao') ?? 'null')

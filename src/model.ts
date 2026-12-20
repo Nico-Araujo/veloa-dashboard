@@ -24,8 +24,10 @@ export type Page = {
 
 export const cutoff = '2026-11-30'
 export const monthField = 'Mês da agenda'
-const yearField = 'Ano da agenda'
-export const calendarFields = new Set([monthField, yearField, 'Dia de agenda', 'Ordem mensal'])
+export const yearField = 'Ano da agenda'
+export const monthOfYearField = 'Mês do ano'
+export const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+export const calendarFields = new Set([monthField, monthOfYearField, yearField, 'Dia de agenda', 'Ordem mensal'])
 
 export function joinData(data: Dataset) {
   const locations = new Map(data.locations.map(row => [row['Chave do polo'], row]))
@@ -44,7 +46,10 @@ export function joinData(data: Dataset) {
 }
 
 export function filterRows(rows: Row[], rules: Rule[]) {
-  return rows.filter(row => rules.every(rule => rule.values.includes(String(row[rule.field] ?? ''))))
+  return rows.filter(row => rules.every(({ field, values }) => {
+    const value = field === monthOfYearField ? String(row[monthField] ?? '').split('/')[0] : String(row[field] ?? '')
+    return values.includes(value)
+  }))
 }
 
 export function groupRows(rows: Row[], field: string) {

@@ -6,6 +6,7 @@ import report from './report.json'
 import cards from './cards.json'
 import { detailCsv } from './csv'
 import { comparisonRows } from './comparison'
+import { monthField, monthOfYearField, yearField } from "./model"
 import { readShare, shareHash } from './share'
 
 const data: Dataset = JSON.parse(readFileSync(new URL('../public/data/frota.json', import.meta.url), 'utf8'))
@@ -111,4 +112,17 @@ test('a comparação troca só a dimensão comparada e mantém os demais filtros
   const otherCity = comparisonRows(orders, [...rules, { field: 'Bairro de operação', values: ['Vila Yara'] }], 'city', 'São Paulo')
   assert.ok(otherCity.length > 0)
   assert.ok(otherCity.every(row => row['Município'] === 'São Paulo' && row['Mês da agenda'] === 'out/25'))
+})
+
+test('mês sem ano combina com ano e mantém links gerados antes da mudança', () => {
+  const january = filterRows(data.calendar, [
+    { field: yearField, values: ['2027'] },
+    { field: monthOfYearField, values: ['jan'] }
+  ])
+  assert.equal(january.length, 31)
+  assert.ok(january.every(row => row[monthField] === 'jan/27'))
+  const overview = report.find(page => page.slug === 'visao-geral')!
+  const old = new URLSearchParams({ recorte: '1', [`f.${monthField}`]: 'nov/26' })
+  const shared = readShare(old.toString(), [monthField, monthOfYearField, yearField], overview)
+  assert.deepEqual(shared?.filters, { [monthOfYearField]: ['nov'], [yearField]: ['2026'] })
 })

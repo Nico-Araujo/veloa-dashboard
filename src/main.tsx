@@ -7,7 +7,7 @@ import { NetworkMap } from './map'
 import { Comparison } from './comparison'
 import { readShare, shareHash, type Selection } from './share'
 import { OrdersTable, Scorecard, SiteTable } from './tables'
-import { calendarFields, cardChange, compareCells, divide, filterRows, formatCell, joinData, measure, monthField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
+import { calendarFields, cardChange, compareCells, divide, filterRows, formatCell, joinData, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
 import './style.css'
 
 const pages: Page[] = report
@@ -19,7 +19,7 @@ const defaultMetric = 'Ordens registradas'
 const placeFields = new Set(['Município', 'Bairro de operação', 'Tipo de ponto'])
 const mapOnly = 'Tipo de ponto'
 const filterNames: Record<string, string> = {
-  'Ano da agenda': 'Ano', 'Mês da agenda': 'Mês-limite', 'Município': 'Município', 'Bairro de operação': 'Bairro',
+  [yearField]: 'Ano', [monthField]: 'Mês-limite', [monthOfYearField]: 'Mês-limite', 'Município': 'Município', 'Bairro de operação': 'Bairro',
   'Tipo de manutenção': 'Tipo de manutenção', 'Urgência da revisão': 'Urgência', [mapOnly]: 'Tipo de ponto'
 }
 
@@ -68,7 +68,7 @@ function App() {
 function Dashboard({ data }: { data: Dataset }) {
   const allRows = useMemo(() => joinData(data), [data])
   const { page, metric, from, shared } = useRoute()
-  const [filters, setFilters] = useState<Record<string, string[]>>(() => shared?.filters ?? {})
+  const [filters, setFilters] = useState<Record<string, string[]>>(() => shared?.filters ?? { [yearField]: ['2027'] })
   const [panel, setPanel] = useState<'pages' | 'filters'>('pages')
   const [cross, setCross] = useState<{ slug: string; selection: Selection } | null>(null)
   const home = page.slug === 'inicio'
@@ -92,7 +92,7 @@ function Dashboard({ data }: { data: Dataset }) {
   }, [page, shared])
 
   function investigateOverdue() {
-    setFilters({ 'Município': ['Osasco'], [monthField]: ['nov/26'] })
+    setFilters({ 'Município': ['Osasco'], [yearField]: ['2026'], [monthOfYearField]: ['nov'] })
     setCross(null)
     window.location.hash = '#visao-geral'
   }
@@ -103,7 +103,11 @@ function Dashboard({ data }: { data: Dataset }) {
   }
 
   function selectFilter(field: string, values: string[]) {
-    setFilters(previous => ({ ...previous, [field]: values }))
+    setFilters(previous => {
+      const next = { ...previous, [field]: values }
+      if (field === monthOfYearField) delete next[monthField]
+      return next
+    })
     setCross(null)
   }
 
@@ -118,7 +122,10 @@ function Dashboard({ data }: { data: Dataset }) {
   const sharedUrl = new URL(window.location.href)
   sharedUrl.hash = shareHash(sharedPath, rules, selection)
 
-  const slicers = page.visuals.filter(visual => visual.kind === 'slicer').map(visual => visual.roles.Values![0].field)
+  const slicers = page.visuals.filter(visual => visual.kind === 'slicer').map(visual => {
+    const field = visual.roles.Values![0].field
+    return field === monthField ? monthOfYearField : field
+  })
   const metrics = page.visuals.filter(visual => visual.kind === 'card').map(visual => visual.roles.content![0].field.replace('Cartão HTML • ', ''))
   const subtitle = page.texts.find(text => text !== page.title && !/filtros|Voltar/.test(text) && text.length > 20)
   const visuals = page.visuals.filter(visual => !['card', 'slicer'].includes(visual.kind))
@@ -151,11 +158,10 @@ function Dashboard({ data }: { data: Dataset }) {
         {slicers.map(field => {
           const source = calendarFields.has(field) ? data.calendar : placeFields.has(field) ? data.locations
             : field === 'Tipo de manutenção' ? data.services : data.orders
-          const relevant = rules.filter(rule => rule.field !== field && (calendarFields.has(field) && calendarFields.has(rule.field) || placeFields.has(field) && placeFields.has(rule.field)))
+          const relevant = rules.filter(rule => rule.field !== field && placeFields.has(field) && placeFields.has(rule.field))
           const choices = filterRows(source, relevant)
-          const options = [...new Set([...choices.map(row => String(row[field])), ...(filters[field] ?? [])])]
-          const monthOrder = new Map(data.calendar.map(row => [String(row[monthField]), row['Ordem mensal']]))
-          options.sort((a, b) => field === monthField ? compareCells(monthOrder.get(a) ?? null, monthOrder.get(b) ?? null) : compareCells(a, b))
+          const options = field === monthOfYearField ? months
+            : [...new Set([...choices.map(row => String(row[field])), ...(filters[field] ?? [])])].sort((a, b) => compareCells(a, b))
           return <Filter key={field} field={field} options={options} selected={filters[field] ?? []} update={values => selectFilter(field, values)} />
         })}
         <button className="filter-reset" type="button" disabled={!rules.length} onClick={() => { setFilters({}); setCross(null) }}>Limpar filtros</button>
@@ -238,7 +244,7 @@ function Filter({ field, options, selected, update }: { field: string; options: 
 function FilterSummary({ rules }: { rules: Rule[] }) {
   if (!rules.length) return <span className="all-data">Todos os dados</span>
   return <div className="filter-chips">{rules.map(rule => {
-    const values = [...rule.values].sort((a, b) => compareCells(a, b))
+    const values = [...rule.values].sort((a, b) => rule.field === monthOfYearField ? months.indexOf(a) - months.indexOf(b) : compareCells(a, b))
     return <span key={rule.field} title={values.join(', ')}><b>{filterNames[rule.field]}</b> · {values.slice(0, 2).join(', ')}{values.length > 2 ? ` +${values.length - 2}` : ''}</span>
   })}</div>
 }
