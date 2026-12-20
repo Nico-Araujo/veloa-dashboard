@@ -5,7 +5,7 @@ import { cardChange, comparisonDate, filterRows, joinData, measure, overdueBalan
 import report from './report.json'
 import cards from './cards.json'
 import { detailCsv } from './csv'
-import { comparisonRows } from './comparison'
+import { comparisonCalendar, comparisonRows } from './comparison'
 import { monthField, monthOfYearField, yearField } from "./model"
 import { readShare, shareHash } from './share'
 
@@ -106,10 +106,13 @@ test('a comparação troca só a dimensão comparada e mantém os demais filtros
     { field: 'Mês da agenda', values: ['out/25'] },
     { field: 'Município', values: ['Osasco'] }
   ]
-  const november = comparisonRows(orders, rules, 'period', 'nov/26')
+  const scopedCalendar = comparisonCalendar(data.calendar, rules)
+  assert.ok(scopedCalendar.length > 0 && scopedCalendar.every(row => row[yearField] === 2025))
+  assert.equal(comparisonRows(orders, rules, { year: '2026', month: 'nov' }).length, 0)
+  const november = comparisonRows(orders, rules.filter(rule => rule.field !== yearField), { year: '2026', month: 'nov' })
   assert.equal(november.length, 104)
   assert.equal(measure('Pontualidade', november), 71 / 82)
-  const otherCity = comparisonRows(orders, [...rules, { field: 'Bairro de operação', values: ['Vila Yara'] }], 'city', 'São Paulo')
+  const otherCity = comparisonRows(orders, [...rules, { field: 'Bairro de operação', values: ['Vila Yara'] }], 'São Paulo')
   assert.ok(otherCity.length > 0)
   assert.ok(otherCity.every(row => row['Município'] === 'São Paulo' && row['Mês da agenda'] === 'out/25'))
 })
