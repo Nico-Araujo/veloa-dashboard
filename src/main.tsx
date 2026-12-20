@@ -4,11 +4,12 @@ import cards from './cards.json'
 import report from './report.json'
 import { asset, DataPlot } from './charts'
 import { NetworkMap } from './map'
-import { cutoffLabel, simulateThroughCutoff } from './scenario'
+import { cutoff, simulateThroughCutoff } from './scenario'
 import { Comparison, resolveComparison, type ComparisonState } from './comparison'
 import { readShare, shareHash, type Selection } from './share'
 import { OrdersTable, Scorecard, SiteTable } from './tables'
-import { calendarFields, cardChange, compareCells, divide, filterRows, formatCell, joinData, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
+import { calendarFields, cardChange, compareCells, divide, filterRows, joinData, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
+import { initialLanguage, LanguageContext, rememberLanguage, useLanguage, type Language } from './i18n'
 import './style.css'
 
 const pages: Page[] = report
@@ -49,6 +50,17 @@ function useRoute() {
 }
 
 function App() {
+  const [language, setLanguage] = useState(initialLanguage)
+  useEffect(() => { document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR' }, [language])
+  function changeLanguage(next: Language) {
+    rememberLanguage(next)
+    setLanguage(next)
+  }
+  return <LanguageContext.Provider value={language}><LoadDashboard changeLanguage={changeLanguage} /></LanguageContext.Provider>
+}
+
+function LoadDashboard({ changeLanguage }: { changeLanguage: (language: Language) => void }) {
+  const { t } = useLanguage()
   const [state, setState] = useState<{ data: Dataset } | { error: string } | null>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -61,12 +73,14 @@ function App() {
       .catch((error: Error) => { if (!controller.signal.aborted) setState({ error: error.message }) })
     return () => controller.abort()
   }, [])
-  if (!state) return <main className="startup" role="status">Carregando o painel Veloa…</main>
-  if ('error' in state) return <main className="startup" role="alert"><p>{state.error}</p><button type="button" onClick={() => window.location.reload()}>Tentar novamente</button></main>
-  return <Dashboard data={state.data} />
+  if (!state) return <main className="startup" role="status">{t('Carregando o painel Veloa…')}</main>
+  if ('error' in state) return <main className="startup" role="alert"><p>{t('Não foi possível carregar os dados da frota.')}</p><button type="button" onClick={() => window.location.reload()}>{t('Tentar novamente')}</button></main>
+  return <Dashboard data={state.data} changeLanguage={changeLanguage} />
 }
 
-function Dashboard({ data }: { data: Dataset }) {
+function Dashboard({ data, changeLanguage }: { data: Dataset; changeLanguage: (language: Language) => void }) {
+  const { language, locale, t } = useLanguage()
+  const cutoffLabel = cutoffDateLabel(locale)
   const allRows = useMemo(() => joinData(data), [data])
   const { page, metric, from, shared } = useRoute()
   const [filters, setFilters] = useState<Record<string, string[]>>(() => shared?.filters ?? { [yearField]: ['2027'] })
@@ -83,9 +97,9 @@ function Dashboard({ data }: { data: Dataset }) {
   const nonCalendar = useMemo(() => filterRows(allRows, [...rules.filter(rule => !calendarFields.has(rule.field)), ...page.filters]), [allRows, rules, page.filters])
 
   useEffect(() => {
-    document.title = page.slug === 'inicio' ? 'Veloa | Análise de manutenção de frota' : `${page.title} | Veloa`
-    window.scrollTo(0, 0)
-  }, [page])
+    document.title = page.slug === 'inicio' ? `Veloa | ${t('Análise de manutenção de frota')}` : `${t(page.title)} | Veloa`
+  }, [page, t])
+  useEffect(() => { window.scrollTo(0, 0) }, [page])
 
   useEffect(() => {
     if (!shared) return
@@ -142,7 +156,7 @@ function Dashboard({ data }: { data: Dataset }) {
   const mapPin = selection?.rules.find(rule => rule.field === 'Chave do polo')?.values[0] ?? null
 
   function visualPanel(visual: Visual, children: ReactNode) {
-    return <section key={visual.id} className="panel viz"><h2>{visual.title}</h2>{children}</section>
+    return <section key={visual.id} className="panel viz"><h2>{t(visual.title)}</h2>{children}</section>
   }
   function chartPanel(visual: Visual) {
     return visualPanel(visual, visual.kind === 'pivotTable'
@@ -151,16 +165,20 @@ function Dashboard({ data }: { data: Dataset }) {
   }
 
   return <div className={`workspace ${home ? 'home-workspace' : ''}`}>
-    <a className="skip" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Ir para o conteúdo</a>
-    <aside className="sidebar" aria-label="Painel lateral">
-      <a className="wordmark" href="#inicio" aria-label="Veloa, início">veloa<span>.</span></a>
-      <div className="brand-caption">Manutenção de frota</div>
-      <div className="side-tabs" aria-label="Painel lateral">
-        <button type="button" aria-pressed={panel === 'pages'} onClick={() => setPanel('pages')}>Páginas</button>
-        <button type="button" aria-pressed={panel === 'filters'} onClick={() => setPanel('filters')}>Filtros{rules.length ? ` (${rules.length})` : ''}</button>
+    <a className="skip" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>{t('Ir para o conteúdo')}</a>
+    <aside className="sidebar" aria-label={t('Painel lateral')}>
+      <a className="wordmark" href="#inicio" aria-label={t('Veloa, início')}>veloa<span>.</span></a>
+      <div className="brand-caption">{t('Manutenção de frota')}</div>
+      <div className="language-switch" role="group" aria-label="Idioma / Language">
+        <button type="button" lang="pt-BR" aria-label="Português" aria-pressed={language === 'pt'} onClick={() => changeLanguage('pt')}>PT</button>
+        <button type="button" lang="en" aria-label="English" aria-pressed={language === 'en'} onClick={() => changeLanguage('en')}>EN</button>
       </div>
-      {panel === 'pages' ? <nav aria-label="Páginas do relatório">
-        {menu.map(item => <a key={item.slug} href={`#${item.slug}`} aria-current={page.slug === item.slug ? 'page' : undefined}>{item.title}</a>)}
+      <div className="side-tabs" aria-label={t('Painel lateral')}>
+        <button type="button" aria-pressed={panel === 'pages'} onClick={() => setPanel('pages')}>{t('Páginas')}</button>
+        <button type="button" aria-pressed={panel === 'filters'} onClick={() => setPanel('filters')}>{t('Filtros')}{rules.length ? ` (${rules.length})` : ''}</button>
+      </div>
+      {panel === 'pages' ? <nav aria-label={t('Páginas do relatório')}>
+        {menu.map(item => <a key={item.slug} href={`#${item.slug}`} aria-current={page.slug === item.slug ? 'page' : undefined}>{t(item.title)}</a>)}
       </nav> : <div className="filter-list" id="panel-filters">
         {slicers.map(field => {
           const source = calendarFields.has(field) ? data.calendar : placeFields.has(field) ? data.locations
@@ -171,57 +189,57 @@ function Dashboard({ data }: { data: Dataset }) {
             : [...new Set([...choices.map(row => String(row[field])), ...(filters[field] ?? [])])].sort((a, b) => compareCells(a, b))
           return <Filter key={field} field={field} options={options} selected={filters[field] ?? []} update={values => selectFilter(field, values)} />
         })}
-        <button className="filter-reset" type="button" disabled={!rules.length} onClick={() => { setFilters({}); setCross(null) }}>Limpar filtros</button>
+        <button className="filter-reset" type="button" disabled={!rules.length} onClick={() => { setFilters({}); setCross(null) }}>{t('Limpar filtros')}</button>
       </div>}
-      <div className="sidebar-footer"><b>Dados simulados</b><span>Corte em {cutoffLabel}</span></div>
+      <div className="sidebar-footer"><b>{t('Dados simulados')}</b><span>{t('Corte em')} {cutoffLabel}</span></div>
     </aside>
 
     <main id="main-content" tabIndex={-1} className={home ? 'main landing' : 'main'}>
       {!home && <header className="page-header">
-        <div><h1>{page.title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+        <div><h1>{t(page.title)}</h1>{subtitle && <p>{t(subtitle)}</p>}</div>
         <CopyRecorte key={sharedUrl.href} url={sharedUrl.href} />
       </header>}
 
       {home && <section className="hero">
         <div className="hero-copy">
-          <p className="eyebrow">Projeto de portfólio</p>
-          <h1>Manutenção<br />da frota Veloa</h1>
-          <p className="intro">{page.texts.find(text => text.startsWith('Painel de uma rede'))}</p>
+          <p className="eyebrow">{t('Projeto de portfólio')}</p>
+          <h1>{t('Manutenção')}<br />{t('da frota Veloa')}</h1>
+          <p className="intro">{t(page.texts.find(text => text.startsWith('Painel de uma rede')) ?? '')}</p>
           <div className="hero-actions">
-            <a className="primary" href="#visao-geral">Explorar visão geral</a>
-            <button className="secondary" type="button" onClick={investigateOverdue}>Investigar a fila vencida</button>
-            <a className="secondary" href={detailLink(defaultMetric, page)}>Abrir registro de ordens</a>
+            <a className="primary" href="#visao-geral">{t('Explorar visão geral')}</a>
+            <button className="secondary" type="button" onClick={investigateOverdue}>{t('Investigar a fila vencida')}</button>
+            <a className="secondary" href={detailLink(defaultMetric, page)}>{t('Abrir registro de ordens')}</a>
           </div>
-          <p className="hero-period">{page.texts.find(text => text.startsWith('Jan 2025'))}</p>
+          <p className="hero-period">{t(page.texts.find(text => text.startsWith('Jan 2025')) ?? '')}</p>
         </div>
-        <div className="hero-visual"><div className="rings" aria-hidden="true" /><img src={asset('assets/bicicleta-eletrica-azul.png')} alt="Ilustração de uma bicicleta elétrica azul da Veloa" /></div>
+        <div className="hero-visual"><div className="rings" aria-hidden="true" /><img src={asset('assets/bicicleta-eletrica-azul.png')} alt={t('Ilustração de uma bicicleta elétrica azul da Veloa')} /></div>
       </section>}
 
-      {!isDetail && metrics.length > 0 && <section className={`kpis kpis-${metrics.length}`} aria-label="Indicadores">
+      {!isDetail && metrics.length > 0 && <section className={`kpis kpis-${metrics.length}`} aria-label={t('Indicadores')}>
         {metrics.map(name => <MetricCard key={name} name={name} page={page} rows={scoped} calendar={calendar} nonCalendar={nonCalendar} />)}
       </section>}
 
       {!isDetail && (rules.length > 0 || selection) && <div className="active-context">
         <FilterSummary rules={rules} />
         {home && <CopyRecorte key={sharedUrl.href} url={sharedUrl.href} />}
-        {selection && <button className="selection" type="button" onClick={() => setCross(null)}>Limpar seleção · {selection.rules.map(rule => rule.values.join(', ') || '(Em branco)').join(' / ')} <span aria-hidden="true">×</span></button>}
+        {selection && <button className="selection" type="button" onClick={() => setCross(null)}>{t('Limpar seleção')} · {selection.rules.map(rule => rule.values.map(t).join(', ') || t('(Em branco)')).join(' / ')} <span aria-hidden="true">×</span></button>}
       </div>}
 
       {comparisonView && <Comparison view={comparisonView} rows={allRows} rules={rules} onChange={patch => setComparison(current => ({ ...current, ...patch }))} />}
 
       {isDetail ? <>
         <div className="detail-actions">
-          <a className="secondary" href={`#${from.slug}`}>Voltar à análise</a>
-          <label>Indicador <select value={metric} onChange={event => { location.hash = detailLink(event.target.value, from) }}>
-            {Object.keys(cardSettings).map(name => <option key={name}>{name}</option>)}
+          <a className="secondary" href={`#${from.slug}`}>{t('Voltar à análise')}</a>
+          <label>{t('Indicador')} <select value={metric} onChange={event => { location.hash = detailLink(event.target.value, from) }}>
+            {Object.keys(cardSettings).map(name => <option key={name}>{t(name)}</option>)}
           </select></label>
         </div>
-        <div className="summary"><h2>Recorte aplicado</h2><FilterSummary rules={rules} /><p>{page.texts.find(text => text.startsWith('Os filtros'))}</p></div>
+        <div className="summary"><h2>{t('Recorte aplicado')}</h2><FilterSummary rules={rules} /><p>{t(page.texts.find(text => text.startsWith('Os filtros')) ?? '')}</p></div>
         <OrdersTable key={metric} visual={details[metric]} rows={scoped} />
       </> : isMap && mapVisual && mapTable && mapChart ? <div className="map-layout">
         <div className="map-main">
           {visualPanel(mapVisual, <NetworkMap locations={data.locations} rows={scopedFor(mapVisual)} selected={mapPin} onSelect={rules => select(mapVisual.id, rules)} />)}
-          <p className="map-caption">O tamanho do marcador acompanha o volume de ordens. Locais simulados e coordenadas aproximadas.</p>
+          <p className="map-caption">{t('O tamanho do marcador acompanha o volume de ordens. Locais simulados e coordenadas aproximadas.')}</p>
         </div>
         <div className="map-side">
           {visualPanel(mapTable, <SiteTable visual={mapTable} rows={scopedFor(mapTable)} onSelect={rules => select(mapVisual.id, rules)} />)}
@@ -235,51 +253,61 @@ function Dashboard({ data }: { data: Dataset }) {
   </div>
 }
 
+function cutoffDateLabel(locale: string) {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(cutoff)).replace('.', '').replaceAll(' de ', ' ')
+}
+
 function Filter({ field, options, selected, update }: { field: string; options: string[]; selected: string[]; update: (values: string[]) => void }) {
+  const { t } = useLanguage()
   return <details className="filter">
-    <summary>{filterNames[field]}<span>{selected.length ? `${selected.length} selecionado${selected.length > 1 ? 's' : ''}` : 'Todos'}</span></summary>
-    <div className="filter-options" role="group" aria-label={filterNames[field]}>
-      {selected.length > 0 && <button className="clear-field" type="button" onClick={() => update([])}>Limpar seleção</button>}
+    <summary>{t(filterNames[field])}<span>{selected.length ? `${selected.length} ${t(selected.length > 1 ? 'selecionados' : 'selecionado')}` : t('Todos')}</span></summary>
+    <div className="filter-options" role="group" aria-label={t(filterNames[field])}>
+      {selected.length > 0 && <button className="clear-field" type="button" onClick={() => update([])}>{t('Limpar seleção')}</button>}
       {options.map(option => <label key={option}>
         <input type="checkbox" checked={selected.includes(option)} onChange={event => update(event.target.checked ? [...selected, option] : selected.filter(value => value !== option))} />
-        {option}
+        {t(option)}
       </label>)}
     </div>
   </details>
 }
 
 function FilterSummary({ rules }: { rules: Rule[] }) {
-  if (!rules.length) return <span className="all-data">Todos os dados</span>
+  const { t } = useLanguage()
+  if (!rules.length) return <span className="all-data">{t('Todos os dados')}</span>
   return <div className="filter-chips">{rules.map(rule => {
-    const values = [...rule.values].sort((a, b) => rule.field === monthOfYearField ? months.indexOf(a) - months.indexOf(b) : compareCells(a, b))
-    return <span key={rule.field} title={values.join(', ')}><b>{filterNames[rule.field]}</b> · {values.slice(0, 2).join(', ')}{values.length > 2 ? ` +${values.length - 2}` : ''}</span>
+    const values = [...rule.values].sort((a, b) => rule.field === monthOfYearField ? months.indexOf(a) - months.indexOf(b) : compareCells(a, b)).map(t)
+    return <span key={rule.field} title={values.join(', ')}><b>{t(filterNames[rule.field])}</b> · {values.slice(0, 2).join(', ')}{values.length > 2 ? ` +${values.length - 2}` : ''}</span>
   })}</div>
 }
 
 function MetricCard({ name, page, rows, calendar, nonCalendar }: { name: string; page: Page; rows: Row[]; calendar: Row[]; nonCalendar: Row[] }) {
+  const { t, format, locale } = useLanguage()
+  const cutoffLabel = cutoffDateLabel(locale)
   const settings = cardSettings[name]
   const value = measure(name, rows)
-  const change = settings.snapshot ? null : cardChange(name, calendar, nonCalendar)
+  const change = settings.snapshot ? null : cardChange(name, calendar, nonCalendar, locale)
   const sign = change ? Math.sign(change.difference) : 0
   const sentiment = sign * settings.direction
   const avg = name === 'Horas de bancada' || name === 'Custo de manutenção' ? divide(value, measure('Entregas concluídas', rows) ?? 0) : null
   return <article className="metric">
-    <h2><span aria-hidden="true">{settings.icon}</span>{name}</h2>
-    <p className="metric-value">{formatCell(name, value, true)}</p>
+    <h2><span aria-hidden="true">{settings.icon}</span>{t(name)}</h2>
+    <p className="metric-value">{format(name, value, true)}</p>
     <div className="metric-context">
-      {settings.snapshot ? `Posição em ${cutoffLabel}` : change
-        ? <><strong className={sentiment > 0 ? 'good' : sentiment < 0 ? 'bad' : ''}>{sign > 0 ? '▲' : sign < 0 ? '▼' : '•'} {change.variation}</strong><span>{name === 'Fila vencida' ? ' · Saldo da fila · ' : name === 'Agenda futura' ? ' · Agenda do mês · ' : ' · '}{change.period}</span></>
-        : 'Sem referência mensal'}
+      {settings.snapshot ? `${t('Posição em')} ${cutoffLabel}` : change
+        ? <><strong className={sentiment > 0 ? 'good' : sentiment < 0 ? 'bad' : ''}>{sign > 0 ? '▲' : sign < 0 ? '▼' : '•'} {change.variation}</strong><span>{name === 'Fila vencida' ? ` · ${t('Saldo da fila')} · ` : name === 'Agenda futura' ? ` · ${t('Agenda do mês')} · ` : ' · '}{change.period}</span></>
+        : t('Sem referência mensal')}
     </div>
     <div className="metric-footer">
-      <a href={detailLink(name, page)} aria-label={`Ver detalhe: ${name}`}>Ver detalhe</a>
+      <a href={detailLink(name, page)} aria-label={`${t('Ver detalhe')}: ${t(name)}`}>{t('Ver detalhe')}</a>
       {name === 'Fila vencida' && <OverdueExplanation overdue={value} total={rows.length} />}
-      {avg !== null && <span title="Média por ordem concluída">{name === 'Horas de bancada' ? `${Math.round(avg * 60)} min/ordem` : `${formatCell(name, avg)}/ordem`}</span>}
+      {avg !== null && <span title={t('Média por ordem concluída')}>{name === 'Horas de bancada' ? `${Math.round(avg * 60)} ${t('min/ordem')}` : `${format(name, avg)}${t('/ordem')}`}</span>}
     </div>
   </article>
 }
 
 function CopyRecorte({ url }: { url: string }) {
+  const { t } = useLanguage()
   const [status, setStatus] = useState<'ready' | 'copied' | 'manual'>('ready')
 
   async function copy() {
@@ -292,25 +320,26 @@ function CopyRecorte({ url }: { url: string }) {
   }
 
   return <div className="copy-recorte">
-    <button className="secondary" type="button" onClick={copy}>Copiar link do recorte</button>
-    <span role="status">{status === 'copied' ? 'Link copiado' : status === 'manual' ? 'Selecione e copie o link abaixo.' : ''}</span>
-    {status === 'manual' && <input type="text" aria-label="Link do recorte" value={url} readOnly autoFocus onFocus={event => event.currentTarget.select()} />}
+    <button className="secondary" type="button" onClick={copy}>{t('Copiar link do recorte')}</button>
+    <span role="status">{status === 'copied' ? t('Link copiado') : status === 'manual' ? t('Selecione e copie o link abaixo.') : ''}</span>
+    {status === 'manual' && <input type="text" aria-label={t('Link do recorte')} value={url} readOnly autoFocus onFocus={event => event.currentTarget.select()} />}
   </div>
 }
 
 function OverdueExplanation({ overdue, total }: { overdue: number | null; total: number }) {
+  const { t, format, language } = useLanguage()
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
 
   return <>
-    <button className="row-link" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>Como é calculado?</button>
+    <button className="row-link" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>{t('Como é calculado?')}</button>
     <dialog ref={dialog} className="metric-explanation" aria-labelledby={title}>
-      <h2 id={title}>Como é calculada a Fila vencida?</h2>
-      <p><strong>{formatCell('Fila vencida', overdue)} de {formatCell('Ordens registradas', total)} ordens</strong> estão classificadas como Fila vencida no recorte atual. O período é definido pela data de <strong>Limite de oficina</strong>.</p>
-      <p><strong>A comparação mensal</strong> usa o saldo de ordens vencidas no fechamento de cada mês ou na data de corte, se o mês estiver em andamento. Ela conta as ordens que já tinham entrado na fila, cujo limite já havia passado e que ainda estavam sem entrega naquele dia. Ordens fora de serviço ficam fora desse saldo.</p>
+      <h2 id={title}>{t('Como é calculada a Fila vencida?')}</h2>
+      <p><strong>{format('Fila vencida', overdue)} {t('de')} {format('Ordens registradas', total)} {t('ordens')}</strong> {t('estão classificadas como Fila vencida no recorte atual. O período é definido pela data de')} <strong>{t('Limite de oficina')}</strong>{language === 'en' ? ' field.' : '.'}</p>
+      <p><strong>{t('A comparação mensal')}</strong> {t('usa o saldo de ordens vencidas no fechamento de cada mês ou na data de corte, se o mês estiver em andamento. Ela conta as ordens que já tinham entrado na fila, cujo limite já havia passado e que ainda estavam sem entrega naquele dia. Ordens fora de serviço ficam fora desse saldo.')}</p>
       <div className="metric-explanation-actions">
-        <a href="https://github.com/Nico-Araujo/veloa-dashboard/blob/main/src/model.ts">Ver regra no código</a>
-        <form method="dialog"><button className="secondary" type="submit" autoFocus>Fechar</button></form>
+        <a href="https://github.com/Nico-Araujo/veloa-dashboard/blob/main/src/model.ts">{t('Ver regra no código')}</a>
+        <form method="dialog"><button className="secondary" type="submit" autoFocus>{t('Fechar')}</button></form>
       </div>
     </dialog>
   </>

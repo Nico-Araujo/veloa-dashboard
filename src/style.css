@@ -215,3 +215,11 @@ tfoot { background: #e9f2fe; font-weight: 750; }
   .detail-actions label { width: 100%; }
   .detail-actions select { min-width: 0; }
 }
+
+
+.language-switch { display: flex; align-self: start; gap: 3px; margin: 0 0 6px; padding: 2px; border: 1px solid #ffffff45; border-radius: 8px; width: fit-content; }
+.language-switch button { color: #e0eafa; background: transparent; border: 0; border-radius: 5px; font-size: .76rem; font-weight: 700; padding: 5px 9px; }
+.language-switch button[aria-pressed="true"] { color: var(--navy); background: #e6f0ff; }
+@media (max-width: 620px) {
+  .language-switch { grid-column: 2; grid-row: 3; justify-self: end; margin: 0; }
+}

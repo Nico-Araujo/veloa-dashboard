@@ -9,6 +9,7 @@ import { comparisonCalendar, comparisonRows } from './comparison'
 import { monthField, monthOfYearField, yearField } from "./model"
 import { readShare, shareHash, type ComparisonSelection } from './share'
 import { cutoff, simulateThroughCutoff } from './scenario'
+import { translate } from './i18n'
 
 const data: Dataset = JSON.parse(readFileSync(new URL('../public/data/frota.json', import.meta.url), 'utf8'))
 const orders = joinData(data)
@@ -162,4 +163,16 @@ test('a simulação estende o calendário de entregas e preserva a regra de pont
   assert.equal(measure('Agenda futura', scenario), 150)
   assert.equal(cardChange('Fila vencida', data.calendar, scenario)?.difference,
     overdueBalance(scenario, cutoff)! - overdueBalance(scenario, '2027-01-31')!)
+})
+
+test('traduz os títulos públicos sem alterar termos e chaves de origem', () => {
+  for (const page of report) {
+    assert.notEqual(translate(page.title, 'en'), page.title)
+    for (const visual of page.visuals.filter(item => item.title)) {
+      assert.notEqual(translate(visual.title, 'en'), visual.title)
+    }
+  }
+  assert.equal(translate('Fila vencida', 'pt'), 'Fila vencida')
+  assert.equal(translate('São Paulo', 'en'), 'São Paulo')
+  assert.equal(translate('fev/27', 'en'), 'Feb/27')
 })

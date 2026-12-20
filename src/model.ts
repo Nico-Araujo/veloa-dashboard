@@ -137,16 +137,17 @@ const currencyFields = new Set(['Custo de manutenção', 'Despesa média por ent
 const dayFields = new Set(['Ciclo médio', 'Atraso médio da fila', 'Adiamento médio'])
 const hourFields = new Set(['Horas de bancada', 'Horas aplicadas'])
 
-export function formatCell(field: string, value: Cell | undefined, units = false) {
+export function formatCell(field: string, value: Cell | undefined, units = false, locale = 'pt-BR') {
   if (value === null || value === undefined) return '—'
   if (typeof value === 'string') {
-    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split('-').reverse().join('/') : value
+    return /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(value)) : value
   }
-  if (percentFields.has(field)) return value.toLocaleString('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
-  if (currencyFields.has(field)) return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  if (percentFields.has(field)) return value.toLocaleString(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  if (currencyFields.has(field)) return value.toLocaleString(locale, { style: 'currency', currency: 'BRL' })
   const fraction = dayFields.has(field) || hourFields.has(field) ? 1 : 0
-  const formatted = value.toLocaleString('pt-BR', { minimumFractionDigits: fraction, maximumFractionDigits: fraction })
-  return formatted + (units && dayFields.has(field) ? ' dias' : units && hourFields.has(field) ? ' h' : '')
+  const formatted = value.toLocaleString(locale, { minimumFractionDigits: fraction, maximumFractionDigits: fraction })
+  return formatted + (units && dayFields.has(field) ? (locale === 'en-US' ? ' days' : ' dias') : units && hourFields.has(field) ? ' h' : '')
 }
 
 export function projectionValue(column: Projection, rows: Row[]): Cell {
@@ -160,10 +161,9 @@ export function compareCells(a: Cell, b: Cell, descending = false) {
   return comparison * (descending ? -1 : 1)
 }
 
-const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
-const signed = new Intl.NumberFormat('pt-BR', { signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1 })
-
-export function cardChange(name: string, calendar: Row[], rowsWithoutCalendarFilter: Row[]) {
+export function cardChange(name: string, calendar: Row[], rowsWithoutCalendarFilter: Row[], locale = 'pt-BR') {
+  const monthFormat = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' })
+  const signed = new Intl.NumberFormat(locale, { signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const future = name === 'Agenda futura'
   const date = comparisonDate(calendar, future)
   if (!date) return null
@@ -181,7 +181,7 @@ export function cardChange(name: string, calendar: Row[], rowsWithoutCalendarFil
   const previous = periodValue(previousDate)
   if (current === null || previous === null) return null
   const difference = current - previous
-  const variation = percentFields.has(name) ? signed.format(difference * 100) + ' p.p.'
+  const variation = percentFields.has(name) ? signed.format(difference * 100) + (locale === 'en-US' ? ' pp' : ' p.p.')
     : previous === 0 ? signed.format(difference)
     : signed.format(difference / previous * 100) + '%'
   const label = (day: Date) => `${monthFormat.format(day).replace('.', '')}/${iso(day).slice(2, 4)}`

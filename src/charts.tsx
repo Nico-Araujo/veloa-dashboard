@@ -5,7 +5,8 @@ import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 
 import { CanvasRenderer } from 'echarts/renderers'
 import type { EChartsCoreOption } from 'echarts/core'
 import theme from './theme.json'
-import { compareCells, filterRows, formatCell, groupRows, measure, monthField, percentFields, type Row, type Rule, type Visual } from './model'
+import { useLanguage } from './i18n'
+import { compareCells, filterRows, groupRows, measure, monthField, percentFields, type Row, type Rule, type Visual } from './model'
 
 echarts.use([BarChart, LineChart, AriaComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
@@ -48,21 +49,22 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char =>
 )
 
 type TooltipItem = { name: string; seriesName: string; value: number | null; data: { field: string } }
-function tooltip(items: TooltipItem | TooltipItem[]) {
+function tooltip(items: TooltipItem | TooltipItem[], { t, format }: Pick<ReturnType<typeof useLanguage>, 't' | 'format'>) {
   const parts = Array.isArray(items) ? items : [items]
   return [
-    '<b>' + escapeHtml(parts[0]?.name ?? '') + '</b>',
-    ...parts.map(item => escapeHtml(item.seriesName) + ' · ' + escapeHtml(formatCell(item.data.field, item.value, true)))
+    '<b>' + escapeHtml(t(parts[0]?.name ?? '')) + '</b>',
+    ...parts.map(item => escapeHtml(item.seriesName) + ' · ' + escapeHtml(format(item.data.field, item.value, true)))
   ].join('<br>')
 }
 
 export function DataPlot({ visual, rows, onSelect }: { visual: Visual; rows: Row[]; onSelect: (rules: Rule[]) => void }) {
-  const option = useMemo(() => createPlot(visual, rows), [visual, rows])
-  if (!option) return <div className="empty">Sem dados para este recorte.</div>
-  return <Chart option={option} title={visual.title} select={onSelect} />
+  const { t, format, locale } = useLanguage()
+  const option = useMemo(() => createPlot(visual, rows, { t, format, locale }), [visual, rows, t, format, locale])
+  if (!option) return <div className="empty">{t('Sem dados para este recorte.')}</div>
+  return <Chart option={option} title={t(visual.title)} select={onSelect} />
 }
 
-function createPlot(visual: Visual, rows: Row[]): EChartsCoreOption | null {
+function createPlot(visual: Visual, rows: Row[], { t, format, locale }: Pick<ReturnType<typeof useLanguage>, 't' | 'format' | 'locale'>): EChartsCoreOption | null {
   const dimension = visual.roles.Category![0].field
   const split = visual.roles.Series?.[0].field
   const values = [...(visual.roles.Y ?? []), ...(visual.roles.Y2 ?? [])]
@@ -84,13 +86,13 @@ function createPlot(visual: Visual, rows: Row[]): EChartsCoreOption | null {
   const category = {
     type: 'category', data: groups.map(([label]) => label || '(Em branco)'), inverse: horizontal,
     axisLabel: { hideOverlap: true, width: horizontal ? 108 : 62, overflow: 'truncate', color: '#435d7f',
-      formatter: (value: string) => dimension === monthField ? value.replace(/^(\S{3})\.?[^/\d]*[ /-]+(20)?(\d\d)$/i, '$1/$3') : value },
+      formatter: t },
     axisTick: { show: false }, axisLine: { lineStyle: { color: '#d7e4f3' } }
   }
   const valueAxis = (field: string) => ({
     type: 'value', min: 0, max: percentFields.has(field) ? 1 : undefined,
     axisLabel: { hideOverlap: true, formatter: (value: number) => percentFields.has(field) ? `${Math.round(value * 100)}%`
-      : new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(value) },
+      : new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value) },
     splitLine: { lineStyle: { color: '#eaf0f8' } }
   })
   const names = split ? [...groupRows(input, split).keys()].sort((a, b) => compareCells(a, b)) : [null]
@@ -98,7 +100,7 @@ function createPlot(visual: Visual, rows: Row[]): EChartsCoreOption | null {
     const secondAxis = combined && index >= (visual.roles.Y?.length ?? 0)
     const type = allLine || secondAxis ? 'line' : 'bar'
     return {
-      type, name: name ?? value.label, yAxisIndex: secondAxis ? 1 : 0,
+      type, name: t(name ?? value.label), yAxisIndex: secondAxis ? 1 : 0,
       stack: type === 'bar' && visual.kind !== 'clusteredBarChart' ? 'volume' : undefined,
       barMaxWidth: 26, symbolSize: 6, showSymbol: groups.length < 14,
       emphasis: { focus: 'series' }, lineStyle: { width: 2.4 },
@@ -113,7 +115,7 @@ function createPlot(visual: Visual, rows: Row[]): EChartsCoreOption | null {
   const legend = series.length > 1
   return {
     ...plotDefaults,
-    tooltip: { trigger: 'axis', confine: true, formatter: tooltip, axisPointer: { type: horizontal ? 'shadow' : 'line' } },
+    tooltip: { trigger: 'axis', confine: true, formatter: (items: TooltipItem | TooltipItem[]) => tooltip(items, { t, format }), axisPointer: { type: horizontal ? 'shadow' : 'line' } },
     legend: { show: legend, type: 'scroll', top: 0, left: 6, right: 6, itemWidth: 11, itemHeight: 8, textStyle: { fontSize: 11 } },
     grid: { top: legend ? 34 : 15, bottom: 17, left: 8, right: combined ? 19 : 11, containLabel: true },
     xAxis: horizontal ? valueAxis(values[0].field) : category,

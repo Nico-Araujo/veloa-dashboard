@@ -2,8 +2,6 @@ import type { Dataset, Row } from './model'
 
 export const cutoff = '2027-02-15'
 const dayMilliseconds = 86_400_000
-const dateShort = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-export const cutoffLabel = dateShort.format(new Date(cutoff)).replace('.', '').replaceAll(' de ', ' ')
 
 const shiftDay = (day: string, offset: number) =>
   new Date(Date.parse(day) + offset * dayMilliseconds).toISOString().slice(0, 10)

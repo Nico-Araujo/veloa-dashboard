@@ -1,11 +1,11 @@
 import { useId } from 'react'
-import { compareCells, filterRows, formatCell, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Row, type Rule } from './model'
+import { compareCells, filterRows, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Row, type Rule } from './model'
 
+import { useLanguage } from './i18n'
 import type { Period } from './share'
 
 export type ComparisonState = { mode: 'period' | 'city'; periods?: Period[]; cities?: string[] }
 const cityField = 'Município'
-const longMonth = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
 
 export function comparisonRows(rows: Row[], rules: Rule[], scope: Period | string) {
   if (typeof scope === 'string') {
@@ -59,6 +59,8 @@ export function Comparison({ view, rows, rules, onChange }: {
   view: ReturnType<typeof resolveComparison>; rows: Row[]; rules: Rule[]
   onChange: (patch: Partial<ComparisonState>) => void
 }) {
+  const { t, locale } = useLanguage()
+  const longMonth = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' })
   const title = useId()
   const { mode, cityOptions, yearOptions, dates, periods, cities } = view
   const scopeText = mode === 'period'
@@ -76,23 +78,23 @@ export function Comparison({ view, rows, rules, onChange }: {
 
   return <section className="panel comparison" aria-labelledby={title}>
     <div className="comparison-header">
-      <h2 id={title}>Comparar recortes</h2>
-      <div className="comparison-modes" role="group" aria-label="Comparar por">
-        <button className="secondary" type="button" aria-pressed={mode === 'period'} onClick={() => onChange({ mode: 'period' })}>Períodos</button>
-        <button className="secondary" type="button" aria-pressed={mode === 'city'} onClick={() => onChange({ mode: 'city' })}>Municípios</button>
+      <h2 id={title}>{t('Comparar recortes')}</h2>
+      <div className="comparison-modes" role="group" aria-label={t('Comparar por')}>
+        <button className="secondary" type="button" aria-pressed={mode === 'period'} onClick={() => onChange({ mode: 'period' })}>{t('Períodos')}</button>
+        <button className="secondary" type="button" aria-pressed={mode === 'city'} onClick={() => onChange({ mode: 'city' })}>{t('Municípios')}</button>
       </div>
     </div>
-    <p className="comparison-description">{scopeText}</p>
-    {mode === 'period' && !periods.length && <p className="comparison-description">Sem períodos disponíveis para o ano selecionado.</p>}
+    <p className="comparison-description">{t(scopeText)}</p>
+    {mode === 'period' && !periods.length && <p className="comparison-description">{t('Sem períodos disponíveis para o ano selecionado.')}</p>}
     <div className="comparison-grid">
       {mode === 'period' ? periods.map((period, index) => <div className="comparison-side" key={index}>
         <div className="comparison-selector">
-          <label htmlFor={`${title}-year-${index}`}>Ano {index + 1}</label>
+          <label htmlFor={`${title}-year-${index}`}>{t('Ano')} {index + 1}</label>
           <select id={`${title}-year-${index}`} value={period.year}
             onChange={event => updatePeriod(index, { ...period, year: event.target.value })}>
             {yearOptions.map(year => <option key={year}>{year}</option>)}
           </select>
-          <label htmlFor={`${title}-month-${index}`}>Mês {index + 1}</label>
+          <label htmlFor={`${title}-month-${index}`}>{t('Mês')} {index + 1}</label>
           <select id={`${title}-month-${index}`} value={period.month}
             onChange={event => updatePeriod(index, { ...period, month: event.target.value })}>
             {months.map((month, position) => <option key={month} value={month}
@@ -104,7 +106,7 @@ export function Comparison({ view, rows, rules, onChange }: {
         <ComparisonMetrics rows={comparisonRows(rows, rules, period)} />
       </div>) : cities.map((city, index) => <div className="comparison-side" key={index}>
         <div className="comparison-selector">
-          <label htmlFor={`${title}-city-${index}`}>Município {index + 1}</label>
+          <label htmlFor={`${title}-city-${index}`}>{t('Município')} {index + 1}</label>
           <select id={`${title}-city-${index}`} value={city}
             onChange={event => onChange({ cities: cities.map((item, position) => position === index ? event.target.value : item) })}>
             {cityOptions.map(option => <option key={option} disabled={option === cities[1 - index]}>{option}</option>)}
@@ -117,20 +119,21 @@ export function Comparison({ view, rows, rules, onChange }: {
 }
 
 function ComparisonMetrics({ rows }: { rows: Row[] }) {
+  const { t, format } = useLanguage()
   const onTime = measure('Entregas no prazo', rows)
   const completed = measure('Entregas concluídas', rows)
   const rescheduled = measure('Remarcações', rows)
-  const formatted = (metric: string) => formatCell(metric, measure(metric, rows))
-  const count = (value: number | null) => formatCell('Ordens registradas', value)
+  const formatted = (metric: string) => format(metric, measure(metric, rows))
+  const count = (value: number | null) => format('Ordens registradas', value)
   return <dl className="comparison-metrics" aria-live="polite">
-    <div><dt>Ordens registradas</dt><dd>{formatted('Ordens registradas')}</dd></div>
+    <div><dt>{t('Ordens registradas')}</dt><dd>{formatted('Ordens registradas')}</dd></div>
     <div>
-      <dt>Pontualidade</dt><dd>{formatted('Pontualidade')}</dd>
-      <dd className="comparison-count">{count(onTime)} no prazo / {count(completed)} concluídas</dd>
+      <dt>{t('Pontualidade')}</dt><dd>{formatted('Pontualidade')}</dd>
+      <dd className="comparison-count">{count(onTime)} {t('no prazo')} / {count(completed)} {t('concluídas')}</dd>
     </div>
     <div>
-      <dt>Taxa de remarcação</dt><dd>{formatted('Taxa de remarcação')}</dd>
-      <dd className="comparison-count">{count(rescheduled)} remarcadas / {count(rows.length)} ordens</dd>
+      <dt>{t('Taxa de remarcação')}</dt><dd>{formatted('Taxa de remarcação')}</dd>
+      <dd className="comparison-count">{count(rescheduled)} {t('remarcadas')} / {count(rows.length)} {t('ordens')}</dd>
     </div>
   </dl>
 }
