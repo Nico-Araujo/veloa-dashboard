@@ -7,7 +7,8 @@ import cards from './cards.json'
 import { detailCsv } from './csv'
 import { comparisonCalendar, comparisonRows } from './comparison'
 import { monthField, monthOfYearField, yearField } from "./model"
-import { readShare, shareHash } from './share'
+import { readShare, shareHash, type ComparisonSelection } from './share'
+import { cutoff, simulateThroughCutoff } from './scenario'
 
 const data: Dataset = JSON.parse(readFileSync(new URL('../public/data/frota.json', import.meta.url), 'utf8'))
 const orders = joinData(data)
@@ -43,15 +44,16 @@ test('aplica filtros de dimensões pelo relacionamento e preserva brancos', () =
 })
 
 test('usa saldo histórico da fila e respeita a janela de comparação', () => {
-  assert.equal(comparisonDate(data.calendar), '2026-11-30')
+  const historical = filterRows(data.calendar, [{ field: monthField, values: ['nov/26'] }])
+  assert.equal(comparisonDate(data.calendar), cutoff)
   const future = filterRows(data.calendar, [{ field: 'Ano da agenda', values: ['2027'] }])
-  assert.equal(comparisonDate(future), null)
+  assert.equal(comparisonDate(future), cutoff)
   assert.equal(comparisonDate(future, true), '2027-02-28')
   const oct = overdueBalance(orders, '2026-10-31')
   const nov = overdueBalance(orders, '2026-11-30')
   assert.notEqual(oct, null)
   assert.notEqual(nov, null)
-  assert.equal(cardChange('Fila vencida', data.calendar, orders)?.difference, nov! - oct!)
+  assert.equal(cardChange('Fila vencida', historical, orders)?.difference, nov! - oct!)
   assert.equal(cardChange('Pontualidade', future, orders), null)
 })
 
@@ -128,4 +130,36 @@ test('mês sem ano combina com ano e mantém links gerados antes da mudança', (
   const old = new URLSearchParams({ recorte: '1', [`f.${monthField}`]: 'nov/26' })
   const shared = readShare(old.toString(), [monthField, monthOfYearField, yearField], overview)
   assert.deepEqual(shared?.filters, { [monthOfYearField]: ['nov'], [yearField]: ['2026'] })
+})
+
+test('links da Visão geral restauram os dois lados em ambos os modos', () => {
+  const overview = report.find(page => page.slug === 'visao-geral')!
+  const choices: ComparisonSelection[] = [
+    { mode: 'period', periods: [{ year: '2027', month: 'jan' }, { year: '2026', month: 'dez' }] },
+    { mode: 'city', cities: ['São Paulo', 'Santo André'] }
+  ]
+  for (const choice of choices) {
+    const hash = shareHash(overview.slug, [], null, choice)
+    assert.deepEqual(readShare(hash.split('?')[1], [], overview)?.comparison, choice)
+  }
+})
+
+test('a simulação estende o calendário de entregas e preserva a regra de pontualidade', () => {
+  const scenario = joinData(simulateThroughCutoff(data))
+  assert.equal(scenario.length, orders.length)
+  for (const [month, noPrazo, concluded] of [['jan/27', 237, 276], ['fev/27', 118, 139]] as const) {
+    const rule = [{ field: monthField, values: [month] }]
+    assert.equal(measure('Entregas concluídas', filterRows(orders, rule)), 0)
+    const rows = filterRows(scenario, rule)
+    const delivered = rows.filter(row => row['Dia de entrega'])
+    assert.equal(delivered.length, concluded)
+    assert.ok(delivered.every(row => String(row['Dia de entrega']) <= cutoff
+      && String(row['Dia de entrega']) >= String(row['Entrada na fila'])
+      && typeof row['Horas aplicadas'] === 'number' && typeof row['Despesa da oficina'] === 'number'))
+    assert.equal(delivered.filter(row => String(row['Dia de entrega']) <= String(row['Limite de oficina'])).length, noPrazo)
+    assert.equal(measure('Pontualidade', rows), noPrazo / concluded)
+  }
+  assert.equal(measure('Agenda futura', scenario), 150)
+  assert.equal(cardChange('Fila vencida', data.calendar, scenario)?.difference,
+    overdueBalance(scenario, cutoff)! - overdueBalance(scenario, '2027-01-31')!)
 })

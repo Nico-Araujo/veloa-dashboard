@@ -2,12 +2,18 @@ import { monthField, monthOfYearField, months, yearField, type Page, type Rule }
 
 export type Selection = { source: string; rules: Rule[] }
 
-export function shareHash(path: string, filters: Rule[], selection: Selection | null) {
+export type Period = { year: string; month: string }
+export type ComparisonSelection =
+  | { mode: 'period'; periods: Period[] }
+  | { mode: 'city'; cities: string[] }
+
+export function shareHash(path: string, filters: Rule[], selection: Selection | null, comparison?: ComparisonSelection) {
   const params = new URLSearchParams({ recorte: '1' })
   for (const { field, values } of filters) {
     for (const value of values) params.append(`f.${field}`, value)
   }
   if (selection) params.set('selecao', JSON.stringify(selection))
+  if (comparison) params.set('comparacao', JSON.stringify(comparison))
   return `#${path}?${params}`
 }
 
@@ -40,5 +46,22 @@ export function readShare(query: string, allowedFilters: string[], page: Page) {
         && rule.values.length === 1 && typeof rule.values[0] === 'string')) selection = item
     }
   } catch { /* An invalid chart selection leaves the shared filters intact. */ }
-  return { filters, selection }
+  return { filters, selection, comparison: page.slug === 'visao-geral' ? readComparison(params.get('comparacao')) : undefined }
+}
+
+
+function readComparison(value: string | null): ComparisonSelection | undefined {
+  if (!value) return undefined
+  try {
+    const item = JSON.parse(value)
+    if (item?.mode === 'city' && Array.isArray(item.cities) && item.cities.length === 2
+      && item.cities.every((city: unknown) => typeof city === 'string' && city.length <= 80)) {
+      return { mode: 'city', cities: item.cities }
+    }
+    if (item?.mode === 'period' && Array.isArray(item.periods) && item.periods.length === 2
+      && item.periods.every((period: Period) => period && typeof period.year === 'string'
+        && /^20[0-9]{2}$/.test(period.year) && months.includes(period.month))) {
+      return { mode: 'period', periods: item.periods.map(({ year, month }: Period) => ({ year, month })) }
+    }
+  } catch { /* Ignore malformed comparison parameters. */ }
 }

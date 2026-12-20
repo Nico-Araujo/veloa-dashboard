@@ -1,3 +1,5 @@
+import { cutoff } from './scenario'
+
 export type Cell = string | number | null
 export type Row = Record<string, Cell>
 export type Dataset = { orders: Row[]; locations: Row[]; services: Row[]; calendar: Row[] }
@@ -22,7 +24,6 @@ export type Page = {
   visuals: Visual[]
 }
 
-export const cutoff = '2026-11-30'
 export const monthField = 'Mês da agenda'
 export const yearField = 'Ano da agenda'
 export const monthOfYearField = 'Mês do ano'
@@ -170,10 +171,10 @@ export function cardChange(name: string, calendar: Row[], rowsWithoutCalendarFil
   const currentDate = new Date(Date.UTC(year, month, 0))
   const previousDate = new Date(Date.UTC(year, month - 1, 0))
   const iso = (day: Date) => day.toISOString().slice(0, 10)
-  if (iso(previousDate) < (future ? '2026-12-01' : '2025-01-01')) return null
+  if (iso(previousDate) < (future ? cutoff : '2025-01-01')) return null
   const periodValue = (day: Date) => {
     const end = iso(day)
-    if (name === 'Fila vencida') return overdueBalance(rowsWithoutCalendarFilter, end)
+    if (name === 'Fila vencida') return overdueBalance(rowsWithoutCalendarFilter, end > cutoff ? cutoff : end)
     return measure(name, rowsWithoutCalendarFilter.filter(row => String(row['Limite de oficina']).startsWith(end.slice(0, 7))))
   }
   const current = periodValue(currentDate)

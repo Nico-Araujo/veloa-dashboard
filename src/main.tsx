@@ -4,7 +4,8 @@ import cards from './cards.json'
 import report from './report.json'
 import { asset, DataPlot } from './charts'
 import { NetworkMap } from './map'
-import { Comparison } from './comparison'
+import { cutoffLabel, simulateThroughCutoff } from './scenario'
+import { Comparison, resolveComparison, type ComparisonState } from './comparison'
 import { readShare, shareHash, type Selection } from './share'
 import { OrdersTable, Scorecard, SiteTable } from './tables'
 import { calendarFields, cardChange, compareCells, divide, filterRows, formatCell, joinData, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
@@ -56,7 +57,7 @@ function App() {
         if (!response.ok) throw new Error('Não foi possível carregar os dados da frota.')
         return response.json() as Promise<Dataset>
       })
-      .then(data => setState({ data }))
+      .then(data => setState({ data: simulateThroughCutoff(data) }))
       .catch((error: Error) => { if (!controller.signal.aborted) setState({ error: error.message }) })
     return () => controller.abort()
   }, [])
@@ -69,6 +70,7 @@ function Dashboard({ data }: { data: Dataset }) {
   const allRows = useMemo(() => joinData(data), [data])
   const { page, metric, from, shared } = useRoute()
   const [filters, setFilters] = useState<Record<string, string[]>>(() => shared?.filters ?? { [yearField]: ['2027'] })
+  const [comparison, setComparison] = useState<ComparisonState>(() => shared?.comparison ?? { mode: 'period' })
   const [panel, setPanel] = useState<'pages' | 'filters'>('pages')
   const [cross, setCross] = useState<{ slug: string; selection: Selection } | null>(null)
   const home = page.slug === 'inicio'
@@ -88,6 +90,7 @@ function Dashboard({ data }: { data: Dataset }) {
   useEffect(() => {
     if (!shared) return
     setFilters(shared.filters)
+    if (page.slug === 'visao-geral') setComparison(shared.comparison ?? { mode: 'period' })
     setCross(shared.selection ? { slug: page.slug, selection: shared.selection } : null)
   }, [page, shared])
 
@@ -118,9 +121,13 @@ function Dashboard({ data }: { data: Dataset }) {
     return filterRows(scoped, selection.rules)
   }
 
+  const comparisonView = page.slug === 'visao-geral' ? resolveComparison(data, rules, comparison) : null
+  const sharedComparison = comparisonView?.mode === 'city'
+    ? { mode: 'city' as const, cities: comparisonView.cities }
+    : comparisonView?.periods.length ? { mode: 'period' as const, periods: comparisonView.periods } : undefined
   const sharedPath = isDetail ? detailLink(metric, from).slice(1) : page.slug
   const sharedUrl = new URL(window.location.href)
-  sharedUrl.hash = shareHash(sharedPath, rules, selection)
+  sharedUrl.hash = shareHash(sharedPath, rules, selection, sharedComparison)
 
   const slicers = page.visuals.filter(visual => visual.kind === 'slicer').map(visual => {
     const field = visual.roles.Values![0].field
@@ -166,7 +173,7 @@ function Dashboard({ data }: { data: Dataset }) {
         })}
         <button className="filter-reset" type="button" disabled={!rules.length} onClick={() => { setFilters({}); setCross(null) }}>Limpar filtros</button>
       </div>}
-      <div className="sidebar-footer"><b>Dados simulados</b><span>Corte em 30 nov 2026</span></div>
+      <div className="sidebar-footer"><b>Dados simulados</b><span>Corte em {cutoffLabel}</span></div>
     </aside>
 
     <main id="main-content" tabIndex={-1} className={home ? 'main landing' : 'main'}>
@@ -200,7 +207,7 @@ function Dashboard({ data }: { data: Dataset }) {
         {selection && <button className="selection" type="button" onClick={() => setCross(null)}>Limpar seleção · {selection.rules.map(rule => rule.values.join(', ') || '(Em branco)').join(' / ')} <span aria-hidden="true">×</span></button>}
       </div>}
 
-      {page.slug === 'visao-geral' && <Comparison data={data} rows={allRows} rules={rules} />}
+      {comparisonView && <Comparison view={comparisonView} rows={allRows} rules={rules} onChange={patch => setComparison(current => ({ ...current, ...patch }))} />}
 
       {isDetail ? <>
         <div className="detail-actions">
@@ -260,7 +267,7 @@ function MetricCard({ name, page, rows, calendar, nonCalendar }: { name: string;
     <h2><span aria-hidden="true">{settings.icon}</span>{name}</h2>
     <p className="metric-value">{formatCell(name, value, true)}</p>
     <div className="metric-context">
-      {settings.snapshot ? 'Posição em 30 nov 2026' : change
+      {settings.snapshot ? `Posição em ${cutoffLabel}` : change
         ? <><strong className={sentiment > 0 ? 'good' : sentiment < 0 ? 'bad' : ''}>{sign > 0 ? '▲' : sign < 0 ? '▼' : '•'} {change.variation}</strong><span>{name === 'Fila vencida' ? ' · Saldo da fila · ' : name === 'Agenda futura' ? ' · Agenda do mês · ' : ' · '}{change.period}</span></>
         : 'Sem referência mensal'}
     </div>
@@ -300,7 +307,7 @@ function OverdueExplanation({ overdue, total }: { overdue: number | null; total:
     <dialog ref={dialog} className="metric-explanation" aria-labelledby={title}>
       <h2 id={title}>Como é calculada a Fila vencida?</h2>
       <p><strong>{formatCell('Fila vencida', overdue)} de {formatCell('Ordens registradas', total)} ordens</strong> estão classificadas como Fila vencida no recorte atual. O período é definido pela data de <strong>Limite de oficina</strong>.</p>
-      <p><strong>A comparação mensal</strong> usa o saldo de ordens vencidas no fechamento de cada mês. Ela conta as ordens que já tinham entrado na fila, cujo limite já havia passado e que ainda estavam sem entrega naquele dia. Ordens fora de serviço ficam fora desse saldo.</p>
+      <p><strong>A comparação mensal</strong> usa o saldo de ordens vencidas no fechamento de cada mês ou na data de corte, se o mês estiver em andamento. Ela conta as ordens que já tinham entrado na fila, cujo limite já havia passado e que ainda estavam sem entrega naquele dia. Ordens fora de serviço ficam fora desse saldo.</p>
       <div className="metric-explanation-actions">
         <a href="https://github.com/Nico-Araujo/veloa-dashboard/blob/main/src/model.ts">Ver regra no código</a>
         <form method="dialog"><button className="secondary" type="submit" autoFocus>Fechar</button></form>

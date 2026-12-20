@@ -1,8 +1,9 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { compareCells, filterRows, formatCell, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Row, type Rule } from './model'
 
-type Mode = 'period' | 'city'
-type Period = { year: string; month: string }
+import type { Period } from './share'
+
+export type ComparisonState = { mode: 'period' | 'city'; periods?: Period[]; cities?: string[] }
 const cityField = 'Município'
 const longMonth = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
 
@@ -30,24 +31,36 @@ function latestPeriods(calendar: Row[]) {
   }]))].sort(([a], [b]) => compareCells(b, a)).map(([, period]) => period)
 }
 
-export function Comparison({ data, rows, rules }: { data: Dataset; rows: Row[]; rules: Rule[] }) {
-  const title = useId()
-  const [mode, setMode] = useState<Mode>('period')
+const samePeriod = (a: Period, b: Period) => a.year === b.year && a.month === b.month
+
+export function resolveComparison(data: Dataset, rules: Rule[], state: ComparisonState) {
   const cityOptions = [...new Set(data.locations.map(location => String(location[cityField])))]
     .sort((a, b) => compareCells(a, b))
-  const [periodChoices, setPeriodChoices] = useState<(Period | undefined)[]>([undefined, undefined])
-  const [cities, setCities] = useState(() => cityOptions.slice(0, 2))
-  const calendar = comparisonCalendar(data.calendar, rules)
-  const dates = latestPeriods(calendar)
+  const cities: string[] = []
+  for (const index of [0, 1]) {
+    const choice = state.cities?.[index]
+    const valid = [choice, ...cityOptions].find(city => city && cityOptions.includes(city) && !cities.includes(city))
+    if (valid) cities.push(valid)
+  }
+  const dates = latestPeriods(comparisonCalendar(data.calendar, rules))
   const yearOptions = [...new Set(dates.map(period => period.year))].reverse()
-  const samePeriod = (a: Period, b: Period) => a.year === b.year && a.month === b.month
   const periods: Period[] = []
   if (dates.length) {
-    for (const choice of periodChoices) {
+    for (const index of [0, 1]) {
+      const choice = state.periods?.[index]
       const preferred = choice && yearOptions.includes(choice.year) ? choice : undefined
       periods.push([preferred, ...dates].find(period => period && !periods.some(previous => samePeriod(period, previous))) ?? dates[0])
     }
   }
+  return { ...state, cityOptions, yearOptions, dates, periods, cities }
+}
+
+export function Comparison({ view, rows, rules, onChange }: {
+  view: ReturnType<typeof resolveComparison>; rows: Row[]; rules: Rule[]
+  onChange: (patch: Partial<ComparisonState>) => void
+}) {
+  const title = useId()
+  const { mode, cityOptions, yearOptions, dates, periods, cities } = view
   const scopeText = mode === 'period'
     ? 'O filtro de Ano da página limita os anos disponíveis. O mês de cada lado substitui o filtro de mês da página.'
     : 'Os municípios escolhidos substituem os filtros de município e bairro. Os demais filtros da aba Filtros se aplicam aos dois lados.'
@@ -58,15 +71,15 @@ export function Comparison({ data, rows, rules }: { data: Dataset; rows: Row[]; 
     const next = samePeriod(period, other)
       ? available ?? { ...period, month: months.find(month => month !== period.month)! }
       : period
-    setPeriodChoices(periods.map((current, position) => position === index ? next : current))
+    onChange({ periods: periods.map((current, position) => position === index ? next : current) })
   }
 
   return <section className="panel comparison" aria-labelledby={title}>
     <div className="comparison-header">
       <h2 id={title}>Comparar recortes</h2>
       <div className="comparison-modes" role="group" aria-label="Comparar por">
-        <button className="secondary" type="button" aria-pressed={mode === 'period'} onClick={() => setMode('period')}>Períodos</button>
-        <button className="secondary" type="button" aria-pressed={mode === 'city'} onClick={() => setMode('city')}>Municípios</button>
+        <button className="secondary" type="button" aria-pressed={mode === 'period'} onClick={() => onChange({ mode: 'period' })}>Períodos</button>
+        <button className="secondary" type="button" aria-pressed={mode === 'city'} onClick={() => onChange({ mode: 'city' })}>Municípios</button>
       </div>
     </div>
     <p className="comparison-description">{scopeText}</p>
@@ -93,7 +106,7 @@ export function Comparison({ data, rows, rules }: { data: Dataset; rows: Row[]; 
         <div className="comparison-selector">
           <label htmlFor={`${title}-city-${index}`}>Município {index + 1}</label>
           <select id={`${title}-city-${index}`} value={city}
-            onChange={event => setCities(current => current.map((item, position) => position === index ? event.target.value : item))}>
+            onChange={event => onChange({ cities: cities.map((item, position) => position === index ? event.target.value : item) })}>
             {cityOptions.map(option => <option key={option} disabled={option === cities[1 - index]}>{option}</option>)}
           </select>
         </div>
