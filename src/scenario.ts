@@ -1,6 +1,11 @@
 import type { Dataset, Row } from './model'
 
 export const cutoff = '2027-02-15'
+export function partialMonthCutoff(year: number, month: number) {
+  const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
+  return cutoff.slice(0, 7) === end.slice(0, 7) && cutoff < end ? cutoff : null
+}
+
 const dayMilliseconds = 86_400_000
 
 const shiftDay = (day: string, offset: number) =>

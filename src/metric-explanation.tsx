@@ -6,8 +6,8 @@ import { measure, percentFields, type Row } from './model'
 type MetricName = keyof typeof cards
 export const metricExplanations = {
   'Ordens registradas': {
-    pt: 'Conta todas as ordens do recorte. Cada ordem conta uma vez, mesmo quando a mesma bicicleta aparece em várias ordens.',
-    en: 'Counts all orders in the filtered view. Each order counts once, even when the same bike appears in multiple orders.'
+    pt: 'Conta todas as ordens do recorte, incluindo as planejadas na agenda futura. Isso inclui ordens com entrada na fila prevista para depois da data de corte. Cada ordem conta uma vez, mesmo quando a mesma bicicleta aparece em várias ordens.',
+    en: 'Counts all orders in the filtered view, including planned orders in the upcoming schedule. This includes orders with a queue entry date after the cutoff. Each order counts once, even when the same bike appears in multiple orders.'
   },
   'Bicicletas atendidas': {
     pt: 'Conta os códigos distintos de bicicleta nas ordens do recorte, incluindo ordens abertas e concluídas. Uma bicicleta com várias ordens conta uma única vez.',

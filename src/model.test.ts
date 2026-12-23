@@ -8,7 +8,7 @@ import { detailCsv } from './csv'
 import { comparisonCalendar, comparisonRows } from './comparison'
 import { monthField, monthOfYearField, yearField } from "./model"
 import { readShare, shareHash, type ComparisonSelection } from './share'
-import { cutoff, simulateThroughCutoff } from './scenario'
+import { cutoff, partialMonthCutoff, simulateThroughCutoff } from './scenario'
 import { translate } from './i18n'
 import { metricExplanations } from './metric-explanation'
 
@@ -188,4 +188,14 @@ test('todos os cartões usados nas páginas têm uma explicação nos dois idiom
     }
   }
   assert.equal(Object.keys(metricExplanations).length, Object.keys(cards).length)
+})
+
+test('só o mês do corte recebe o aviso de mês parcial', () => {
+  assert.equal(partialMonthCutoff(2027, 2), cutoff)
+  assert.equal(partialMonthCutoff(2027, 1), null)
+  assert.equal(partialMonthCutoff(2026, 2), null)
+  const scenario = joinData(simulateThroughCutoff(data))
+  assert.equal(cardChange('Entregas concluídas', data.calendar, scenario)?.partialThrough, cutoff)
+  const january = filterRows(data.calendar, [{ field: monthField, values: ['jan/27'] }])
+  assert.equal(cardChange('Entregas concluídas', january, scenario)?.partialThrough, null)
 })

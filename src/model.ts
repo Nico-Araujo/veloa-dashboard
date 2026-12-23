@@ -1,4 +1,4 @@
-import { cutoff } from './scenario'
+import { cutoff, partialMonthCutoff } from './scenario'
 
 export type Cell = string | number | null
 export type Row = Record<string, Cell>
@@ -185,5 +185,10 @@ export function cardChange(name: string, calendar: Row[], rowsWithoutCalendarFil
     : previous === 0 ? signed.format(difference)
     : signed.format(difference / previous * 100) + '%'
   const label = (day: Date) => `${monthFormat.format(day).replace('.', '')}/${iso(day).slice(2, 4)}`
-  return { difference, variation, period: `${label(currentDate)} vs ${label(previousDate)}` }
+  return {
+    difference,
+    variation,
+    period: `${label(currentDate)} vs ${label(previousDate)}`,
+    partialThrough: future ? null : partialMonthCutoff(year, month)
+  }
 }

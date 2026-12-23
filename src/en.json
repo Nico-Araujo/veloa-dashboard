@@ -216,6 +216,7 @@
   "Malha municipal": "Municipality boundaries",
   "Mapa de ruas indisponível. Exibindo a malha do IBGE.": "Street map unavailable. Showing IBGE municipality boundaries.",
   "Base cartográfica indisponível. Os pontos continuam disponíveis.": "Base map unavailable. Network sites are still available.",
+  "Mês parcial até": "Partial month through",
   "Neste recorte": "In this view",
   "refaz a taxa para cada mês de referência e mostra a diferença em pontos percentuais.": "recalculates the rate for each reference month and displays the difference in percentage points.",
   "refaz o cálculo para cada mês de referência e compara com o mês anterior, mantendo os filtros fora do calendário.": "recalculates the metric for the reference month and compares it with the previous month, keeping filters other than the calendar selection.",

@@ -3,6 +3,7 @@ import { compareCells, filterRows, measure, monthField, monthOfYearField, months
 
 import { useLanguage } from './i18n'
 import { CalculationDialog, MetricRule } from './metric-explanation'
+import { partialMonthCutoff } from './scenario'
 import type { Period } from './share'
 
 export type ComparisonState = { mode: 'period' | 'city'; periods?: Period[]; cities?: string[] }
@@ -104,6 +105,7 @@ export function Comparison({ view, rows, rules, onChange }: {
             </option>)}
           </select>
         </div>
+        <PartialMonthNote date={partialMonthCutoff(Number(period.year), months.indexOf(period.month) + 1)} />
         <ComparisonMetrics rows={comparisonRows(rows, rules, period)}
           context={`${longMonth.format(new Date(Date.UTC(2020, months.indexOf(period.month), 1)))} ${period.year}`} />
       </div>) : cities.map((city, index) => <div className="comparison-side" key={index}>
@@ -118,6 +120,13 @@ export function Comparison({ view, rows, rules, onChange }: {
       </div>)}
     </div>
   </section>
+}
+
+export function PartialMonthNote({ date }: { date: string | null }) {
+  const { t, locale } = useLanguage()
+  if (!date) return null
+  const day = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(date))
+  return <span className="partial-month-note">{t('Mês parcial até')} {day}</span>
 }
 
 function ComparisonMetrics({ rows, context }: { rows: Row[]; context: string }) {

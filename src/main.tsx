@@ -6,7 +6,7 @@ import { asset, DataPlot } from './charts'
 import { NetworkMap } from './map'
 import { cutoff, simulateThroughCutoff } from './scenario'
 import { MetricExplanation } from './metric-explanation'
-import { Comparison, resolveComparison, type ComparisonState } from './comparison'
+import { Comparison, PartialMonthNote, resolveComparison, type ComparisonState } from './comparison'
 import { readShare, shareHash, type Selection } from './share'
 import { OrdersTable, Scorecard, SiteTable } from './tables'
 import { calendarFields, cardChange, compareCells, divide, filterRows, joinData, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Page, type Row, type Rule, type Visual } from './model'
@@ -296,7 +296,7 @@ function MetricCard({ name, page, rows, calendar, nonCalendar }: { name: string;
     <p className="metric-value">{format(name, value, true)}</p>
     <div className="metric-context">
       {settings.snapshot ? `${t('Posição em')} ${cutoffLabel}` : change
-        ? <><strong className={sentiment > 0 ? 'good' : sentiment < 0 ? 'bad' : ''}>{sign > 0 ? '▲' : sign < 0 ? '▼' : '•'} {change.variation}</strong><span>{name === 'Fila vencida' ? ` · ${t('Saldo da fila')} · ` : name === 'Agenda futura' ? ` · ${t('Agenda do mês')} · ` : ' · '}{change.period}</span></>
+        ? <><strong className={sentiment > 0 ? 'good' : sentiment < 0 ? 'bad' : ''}>{sign > 0 ? '▲' : sign < 0 ? '▼' : '•'} {change.variation}</strong><span>{name === 'Fila vencida' ? ` · ${t('Saldo da fila')} · ` : name === 'Agenda futura' ? ` · ${t('Agenda do mês')} · ` : ' · '}{change.period}</span><PartialMonthNote date={change.partialThrough} /></>
         : t('Sem referência mensal')}
     </div>
     <div className="metric-footer">
