@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardChange, comparisonDate, filterRows, joinData, measure, overdueBalance, type Dataset } from './model'
+import { cardChange, comparisonDate, filterRows, joinData, measure, overdueBalance, type Dataset, type Page } from './model'
 import report from './report.json'
 import cards from './cards.json'
 import { detailCsv } from './csv'
@@ -10,6 +10,7 @@ import { monthField, monthOfYearField, yearField } from "./model"
 import { readShare, shareHash, type ComparisonSelection } from './share'
 import { cutoff, simulateThroughCutoff } from './scenario'
 import { translate } from './i18n'
+import { metricExplanations } from './metric-explanation'
 
 const data: Dataset = JSON.parse(readFileSync(new URL('../public/data/frota.json', import.meta.url), 'utf8'))
 const orders = joinData(data)
@@ -175,4 +176,16 @@ test('traduz os títulos públicos sem alterar termos e chaves de origem', () =>
   assert.equal(translate('Fila vencida', 'pt'), 'Fila vencida')
   assert.equal(translate('São Paulo', 'en'), 'São Paulo')
   assert.equal(translate('fev/27', 'en'), 'Feb/27')
+})
+
+test('todos os cartões usados nas páginas têm uma explicação nos dois idiomas', () => {
+  for (const page of report as Page[]) {
+    for (const visual of page.visuals.filter(visual => visual.kind === 'card')) {
+      const name = visual.roles.content?.[0]?.field
+      if (!name?.startsWith('Cartão HTML • ')) continue
+      const metric = name.replace('Cartão HTML • ', '') as keyof typeof cards
+      assert.ok(metricExplanations[metric]?.pt && metricExplanations[metric]?.en, metric)
+    }
+  }
+  assert.equal(Object.keys(metricExplanations).length, Object.keys(cards).length)
 })

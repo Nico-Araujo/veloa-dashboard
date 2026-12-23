@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import cards from './cards.json'
 import report from './report.json'
 import { asset, DataPlot } from './charts'
 import { NetworkMap } from './map'
 import { cutoff, simulateThroughCutoff } from './scenario'
+import { MetricExplanation } from './metric-explanation'
 import { Comparison, resolveComparison, type ComparisonState } from './comparison'
 import { readShare, shareHash, type Selection } from './share'
 import { OrdersTable, Scorecard, SiteTable } from './tables'
@@ -300,8 +301,8 @@ function MetricCard({ name, page, rows, calendar, nonCalendar }: { name: string;
     </div>
     <div className="metric-footer">
       <a href={detailLink(name, page)} aria-label={`${t('Ver detalhe')}: ${t(name)}`}>{t('Ver detalhe')}</a>
-      {name === 'Fila vencida' && <OverdueExplanation overdue={value} total={rows.length} />}
-      {avg !== null && <span title={t('Média por ordem concluída')}>{name === 'Horas de bancada' ? `${Math.round(avg * 60)} ${t('min/ordem')}` : `${format(name, avg)}${t('/ordem')}`}</span>}
+      <MetricExplanation name={name as keyof typeof cards} value={value} rows={rows} />
+      {avg !== null && <span className="metric-average" title={t('Média por ordem concluída')}>{name === 'Horas de bancada' ? `${Math.round(avg * 60)} ${t('min/ordem')}` : `${format(name, avg)}${t('/ordem')}`}</span>}
     </div>
   </article>
 }
@@ -324,25 +325,6 @@ function CopyRecorte({ url }: { url: string }) {
     <span role="status">{status === 'copied' ? t('Link copiado') : status === 'manual' ? t('Selecione e copie o link abaixo.') : ''}</span>
     {status === 'manual' && <input type="text" aria-label={t('Link do recorte')} value={url} readOnly autoFocus onFocus={event => event.currentTarget.select()} />}
   </div>
-}
-
-function OverdueExplanation({ overdue, total }: { overdue: number | null; total: number }) {
-  const { t, format, language } = useLanguage()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const title = useId()
-
-  return <>
-    <button className="row-link" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>{t('Como é calculado?')}</button>
-    <dialog ref={dialog} className="metric-explanation" aria-labelledby={title}>
-      <h2 id={title}>{t('Como é calculada a Fila vencida?')}</h2>
-      <p><strong>{format('Fila vencida', overdue)} {t('de')} {format('Ordens registradas', total)} {t('ordens')}</strong> {t('estão classificadas como Fila vencida no recorte atual. O período é definido pela data de')} <strong>{t('Limite de oficina')}</strong>{language === 'en' ? ' field.' : '.'}</p>
-      <p><strong>{t('A comparação mensal')}</strong> {t('usa o saldo de ordens vencidas no fechamento de cada mês ou na data de corte, se o mês estiver em andamento. Ela conta as ordens que já tinham entrado na fila, cujo limite já havia passado e que ainda estavam sem entrega naquele dia. Ordens fora de serviço ficam fora desse saldo.')}</p>
-      <div className="metric-explanation-actions">
-        <a href="https://github.com/Nico-Araujo/veloa-dashboard/blob/main/src/model.ts">{t('Ver regra no código')}</a>
-        <form method="dialog"><button className="secondary" type="submit" autoFocus>{t('Fechar')}</button></form>
-      </div>
-    </dialog>
-  </>
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

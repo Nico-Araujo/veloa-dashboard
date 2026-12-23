@@ -89,6 +89,8 @@ button:disabled { opacity: .5; cursor: default; }
 .metric-context .good { color: #0966ad; }
 .metric-context .bad { color: #a1303e; }
 .metric-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 5px; }
+.metric-average { flex-basis: 100%; }
+.metric-breakdown { color: var(--muted); }
 .metric-footer a, .row-link, .map-caption a { color: #125ebd; font-weight: 700; }
 .metric-explanation { width: min(460px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 22px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 44px #122a4940; }
 .metric-explanation::backdrop { background: #122a4970; }
