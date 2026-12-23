@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { compareCells, filterRows, measure, monthField, monthOfYearField, months, yearField, type Dataset, type Row, type Rule } from './model'
 
 import { useLanguage } from './i18n'
+import { CalculationDialog, MetricRule } from './metric-explanation'
 import type { Period } from './share'
 
 export type ComparisonState = { mode: 'period' | 'city'; periods?: Period[]; cities?: string[] }
@@ -103,7 +104,8 @@ export function Comparison({ view, rows, rules, onChange }: {
             </option>)}
           </select>
         </div>
-        <ComparisonMetrics rows={comparisonRows(rows, rules, period)} />
+        <ComparisonMetrics rows={comparisonRows(rows, rules, period)}
+          context={`${longMonth.format(new Date(Date.UTC(2020, months.indexOf(period.month), 1)))} ${period.year}`} />
       </div>) : cities.map((city, index) => <div className="comparison-side" key={index}>
         <div className="comparison-selector">
           <label htmlFor={`${title}-city-${index}`}>{t('Município')} {index + 1}</label>
@@ -112,28 +114,39 @@ export function Comparison({ view, rows, rules, onChange }: {
             {cityOptions.map(option => <option key={option} disabled={option === cities[1 - index]}>{option}</option>)}
           </select>
         </div>
-        <ComparisonMetrics rows={comparisonRows(rows, rules, city)} />
+        <ComparisonMetrics rows={comparisonRows(rows, rules, city)} context={city} />
       </div>)}
     </div>
   </section>
 }
 
-function ComparisonMetrics({ rows }: { rows: Row[] }) {
+function ComparisonMetrics({ rows, context }: { rows: Row[]; context: string }) {
   const { t, format } = useLanguage()
   const onTime = measure('Entregas no prazo', rows)
   const completed = measure('Entregas concluídas', rows)
   const rescheduled = measure('Remarcações', rows)
-  const formatted = (metric: string) => format(metric, measure(metric, rows))
+  const punctuality = measure('Pontualidade', rows)
+  const rescheduling = measure('Taxa de remarcação', rows)
   const count = (value: number | null) => format('Ordens registradas', value)
-  return <dl className="comparison-metrics" aria-live="polite">
-    <div><dt>{t('Ordens registradas')}</dt><dd>{formatted('Ordens registradas')}</dd></div>
-    <div>
-      <dt>{t('Pontualidade')}</dt><dd>{formatted('Pontualidade')}</dd>
-      <dd className="comparison-count">{count(onTime)} {t('no prazo')} / {count(completed)} {t('concluídas')}</dd>
+  return <>
+    <dl className="comparison-metrics" aria-live="polite">
+      <div><dt>{t('Ordens registradas')}</dt><dd>{count(rows.length)}</dd></div>
+      <div>
+        <dt>{t('Pontualidade')}</dt><dd>{format('Pontualidade', punctuality)}</dd>
+        <dd className="comparison-count">{count(onTime)} {t('no prazo')} / {count(completed)} {t('concluídas')}</dd>
+      </div>
+      <div>
+        <dt>{t('Taxa de remarcação')}</dt><dd>{format('Taxa de remarcação', rescheduling)}</dd>
+        <dd className="comparison-count">{count(rescheduled)} {t('remarcadas')} / {count(rows.length)} {t('ordens')}</dd>
+      </div>
+    </dl>
+    <div className="comparison-explanation">
+      <CalculationDialog context={context}>
+        <h3>{t('Pontualidade')}</h3>
+        <MetricRule name="Pontualidade" value={punctuality} rows={rows} />
+        <h3>{t('Taxa de remarcação')}</h3>
+        <MetricRule name="Taxa de remarcação" value={rescheduling} rows={rows} />
+      </CalculationDialog>
     </div>
-    <div>
-      <dt>{t('Taxa de remarcação')}</dt><dd>{formatted('Taxa de remarcação')}</dd>
-      <dd className="comparison-count">{count(rescheduled)} {t('remarcadas')} / {count(rows.length)} {t('ordens')}</dd>
-    </div>
-  </dl>
+  </>
 }

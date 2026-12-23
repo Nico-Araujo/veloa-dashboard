@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import cards from './cards.json'
 import { useLanguage } from './i18n'
 import { measure, percentFields, type Row } from './model'
@@ -80,35 +80,50 @@ const ratios: Partial<Record<MetricName, [string, string]>> = {
   'Taxa de remarcação': ['Remarcações', 'Ordens registradas']
 }
 
-export function MetricExplanation({ name, value, rows }: { name: MetricName; value: number | null; rows: Row[] }) {
-  const { t, format, language } = useLanguage()
+export function CalculationDialog({ context, children }: { context: string; children: ReactNode }) {
+  const { t } = useLanguage()
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
-  const fields = ratios[name]
-  const explained = metricExplanations[name][language]
-  const period = name === 'Fila vencida'
-    ? t('usa o saldo de ordens vencidas no fechamento de cada mês ou na data de corte, se o mês estiver em andamento. Ela conta as ordens que já tinham entrado na fila, cujo limite já havia passado e que ainda estavam sem entrega naquele dia. Ordens fora de serviço ficam fora desse saldo.')
-    : percentFields.has(name)
-      ? t('refaz a taxa para cada mês de referência e mostra a diferença em pontos percentuais.')
-      : t('refaz o cálculo para cada mês de referência e compara com o mês anterior, mantendo os filtros fora do calendário.')
+  const label = t('Como é calculado?')
 
   return <>
-    <button className="row-link" type="button" aria-haspopup="dialog" aria-label={`${t('Como é calculado?')} ${t(name)}`}
-      onClick={() => dialog.current?.showModal()}>{t('Como é calculado?')}</button>
+    <button className="row-link" type="button" aria-haspopup="dialog" aria-label={`${label} ${context}`}
+      onClick={() => dialog.current?.showModal()}>{label}</button>
     <dialog ref={dialog} className="metric-explanation" aria-labelledby={title}>
-      <h2 id={title}>{t('Como é calculado?')} · {t(name)}</h2>
-      <p><strong>{t('Neste recorte')} · {format(name, value, true)}</strong></p>
-      <p>{explained}</p>
-      {fields && <p className="metric-breakdown">
-        {format(fields[0], measure(fields[0], rows))} {t(fields[0]).toLocaleLowerCase()} ÷{' '}
-        {format(fields[1], measure(fields[1], rows))} {t(fields[1]).toLocaleLowerCase()}
-      </p>}
-      <p>{t('O recorte usa os filtros ativos. O período se refere à data de Limite de oficina.')}</p>
-      {!cards[name].snapshot && <p><strong>{t('A comparação mensal')}</strong> {period}</p>}
+      <h2 id={title}>{label} · {context}</h2>
+      {children}
       <div className="metric-explanation-actions">
         <a href="https://github.com/Nico-Araujo/veloa-dashboard/blob/main/src/model.ts">{t('Ver regra no código')}</a>
         <form method="dialog"><button className="secondary" type="submit" autoFocus>{t('Fechar')}</button></form>
       </div>
     </dialog>
   </>
+}
+
+export function MetricRule({ name, value, rows }: { name: MetricName; value: number | null; rows: Row[] }) {
+  const { t, format, language } = useLanguage()
+  const fields = ratios[name]
+  return <>
+    <p><strong>{t('Neste recorte')} · {format(name, value, true)}</strong></p>
+    <p>{metricExplanations[name][language]}</p>
+    {fields && <p className="metric-breakdown">
+      {format(fields[0], measure(fields[0], rows))} {t(fields[0]).toLocaleLowerCase()} ÷{' '}
+      {format(fields[1], measure(fields[1], rows))} {t(fields[1]).toLocaleLowerCase()}
+    </p>}
+  </>
+}
+
+export function MetricExplanation({ name, value, rows }: { name: MetricName; value: number | null; rows: Row[] }) {
+  const { t } = useLanguage()
+  const period = name === 'Fila vencida'
+    ? t('usa o saldo de ordens vencidas no fechamento de cada mês ou na data de corte, se o mês estiver em andamento. Ela conta as ordens que já tinham entrado na fila, cujo limite já havia passado e que ainda estavam sem entrega naquele dia. Ordens fora de serviço ficam fora desse saldo.')
+    : percentFields.has(name)
+      ? t('refaz a taxa para cada mês de referência e mostra a diferença em pontos percentuais.')
+      : t('refaz o cálculo para cada mês de referência e compara com o mês anterior, mantendo os filtros fora do calendário.')
+
+  return <CalculationDialog context={t(name)}>
+    <MetricRule name={name} value={value} rows={rows} />
+    <p>{t('O recorte usa os filtros ativos. O período se refere à data de Limite de oficina.')}</p>
+    {!cards[name].snapshot && <p><strong>{t('A comparação mensal')}</strong> {period}</p>}
+  </CalculationDialog>
 }
